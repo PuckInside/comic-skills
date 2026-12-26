@@ -2,7 +2,7 @@
 
 [English](README.md) · [Русский](README.ru.md) · [简体中文](README.zh.md) · **日本語**
 
-# Claude用 漫画の翻訳・文字消し・写植
+# MILF：Claude用 漫画の翻訳・文字消し・写植
 
 **Claude用スキル2つのセット。漫画やウェブトゥーンのページを送ると、同じページが別の言語になって返ってきます。**
 
@@ -32,11 +32,11 @@ Claude Codeで順に実行します。
 ```
 
 ```text
-/plugin install comic-translator@comic-skills-ru
+/plugin install comic-translator@milf
 ```
 
 ```text
-/plugin install comic-typeset@comic-skills-ru
+/plugin install comic-typeset@milf
 ```
 
 ページを添付して「日本語に翻訳して写植して」と書きます。
@@ -132,15 +132,15 @@ Claudeのウェブ版とアプリは[ZIPでのインストール](#claudeai)を�
 コマンドは[クイックスタート](#クイックスタート)にあります。更新はターミナルで行います。
 
 ```bash
-claude plugin marketplace update comic-skills-ru
+claude plugin marketplace update milf
 ```
 
 ```bash
-claude plugin update comic-typeset@comic-skills-ru
+claude plugin update comic-typeset@milf
 ```
 
 ```bash
-claude plugin update comic-translator@comic-skills-ru
+claude plugin update comic-translator@milf
 ```
 
 ### claude.ai

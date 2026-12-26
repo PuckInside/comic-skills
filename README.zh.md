@@ -2,7 +2,7 @@
 
 [English](README.md) · [Русский](README.ru.md) · **简体中文** · [日本語](README.ja.md)
 
-# Claude 漫画翻译、修图与嵌字
+# MILF：Claude 漫画翻译、修图与嵌字
 
 **两个 Claude 技能：发一页漫画或条漫，拿回同一页的另一种语言版本。**
 
@@ -32,11 +32,11 @@ Claude 阅读页面并翻译，脚本擦除原文，<br>再按原作的字体风
 ```
 
 ```text
-/plugin install comic-translator@comic-skills-ru
+/plugin install comic-translator@milf
 ```
 
 ```text
-/plugin install comic-typeset@comic-skills-ru
+/plugin install comic-typeset@milf
 ```
 
 然后附上页面并写：“翻译成中文并嵌字”。
@@ -132,15 +132,15 @@ Claude 网页版和应用请看[压缩包安装](#claudeai)。
 命令见[快速开始](#快速开始)。更新时在终端运行：
 
 ```bash
-claude plugin marketplace update comic-skills-ru
+claude plugin marketplace update milf
 ```
 
 ```bash
-claude plugin update comic-typeset@comic-skills-ru
+claude plugin update comic-typeset@milf
 ```
 
 ```bash
-claude plugin update comic-translator@comic-skills-ru
+claude plugin update comic-translator@milf
 ```
 
 ### claude.ai

@@ -2,7 +2,7 @@
 
 **English** · [Русский](README.ru.md) · [简体中文](README.zh.md) · [日本語](README.ja.md)
 
-# Comic translation, cleaning and typesetting for Claude
+# MILF: comic translation, cleaning and typesetting for Claude
 
 **Two Claude skills: send a page of a comic, manga or webtoon, get the same page back in another language.**
 
@@ -32,11 +32,11 @@ In Claude Code, run one by one:
 ```
 
 ```text
-/plugin install comic-translator@comic-skills-ru
+/plugin install comic-translator@milf
 ```
 
 ```text
-/plugin install comic-typeset@comic-skills-ru
+/plugin install comic-typeset@milf
 ```
 
 Then attach a page and write: “Translate this into Spanish and typeset it”.
@@ -132,15 +132,15 @@ Every finished page carries a small semi-transparent label, so readers can tell 
 The commands are in [Quick start](#quick-start). To update, run in a terminal:
 
 ```bash
-claude plugin marketplace update comic-skills-ru
+claude plugin marketplace update milf
 ```
 
 ```bash
-claude plugin update comic-typeset@comic-skills-ru
+claude plugin update comic-typeset@milf
 ```
 
 ```bash
-claude plugin update comic-translator@comic-skills-ru
+claude plugin update comic-translator@milf
 ```
 
 ### claude.ai

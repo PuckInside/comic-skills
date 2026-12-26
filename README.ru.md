@@ -2,7 +2,7 @@
 
 [English](README.md) · **Русский** · [简体中文](README.zh.md) · [日本語](README.ja.md)
 
-# Перевод, клин и тайпсет комиксов для Claude
+# MILF: перевод, клин и тайпсет комиксов для Claude
 
 **Два скилла для Claude: присылаешь страницу комикса, манги или вебтуна, получаешь её же на другом языке.**
 
@@ -32,11 +32,11 @@ Claude читает страницу и переводит. Скрипт сти�
 ```
 
 ```text
-/plugin install comic-translator@comic-skills-ru
+/plugin install comic-translator@milf
 ```
 
 ```text
-/plugin install comic-typeset@comic-skills-ru
+/plugin install comic-typeset@milf
 ```
 
 Затем приложить страницу и написать: «Переведи на русский и сделай тайп».
@@ -132,15 +132,15 @@ Claude читает страницу и переводит. Скрипт сти�
 Команды – в разделе [Быстрый старт](#быстрый-старт). Обновить до новой версии – в терминале:
 
 ```bash
-claude plugin marketplace update comic-skills-ru
+claude plugin marketplace update milf
 ```
 
 ```bash
-claude plugin update comic-typeset@comic-skills-ru
+claude plugin update comic-typeset@milf
 ```
 
 ```bash
-claude plugin update comic-translator@comic-skills-ru
+claude plugin update comic-translator@milf
 ```
 
 ### claude.ai
