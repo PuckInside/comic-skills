@@ -78,7 +78,7 @@ One point inside the balloon is enough. The script finds its edges, erases the l
 
 ### Difficult balloons
 
-A balloon may be cut by the frame, covered by another one, or merged with it with no line between. The script rebuilds the whole oval (orange) and centres the text in the full balloon, not in the visible piece.
+A balloon may be cut by the frame, covered by another one, or merged with it with no line between. The script rebuilds the whole oval (orange) and centres the text in the full balloon, not in the visible piece. A balloon that opens into the white gutter is centred up to the panel edge.
 
 ![Cut, covered and merged balloons](docs/hard.jpg)
 

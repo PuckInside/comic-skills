@@ -1,7 +1,8 @@
 """Баблы: найти форму по одной точке, стереть буквы, уложить русский текст по форме.
-Два независимых случая:
+Три независимых случая:
   целый бабл    - форма и центр берутся только из самого бабла;
-  бабл у панели - часть контура съедена краем панели или белым полем: контур достраивается овалом, центр - у целого овала.
+  бабл у панели - часть контура съедена рамкой, краем картинки или соседом: контур достраивается овалом, центр - у целого овала;
+  бабл в поле   - слился с белым полем между панелями без рамки: центр - у видимой части, до линии панели.
 Второе правило включается только если найден срез (Bubble.cut), на целые баблы оно не влияет."""
 import re, math, numpy as np, cv2
 from scipy.optimize import least_squares
@@ -159,9 +160,31 @@ def _find(im, seed, tol=26, limit=None):
         if e is not None: cut = True; oval = e; q = np.array(bx, float); center = np.clip(e[:2], q[:2]+.32*(q[2:]-q[:2]), q[2:]-.32*(q[2:]-q[:2]))      # спрятано больше половины - центр остаётся в видимой части
     elif limit is None:
         cut = True; core, oval, wall = _open_bubble(im, full, tc, ref); center = oval[:2]
+    seen = None if rect or limit is not None else _gutter(full, core, tc, ref)
+    if seen is not None: core = seen; cut = False; oval = None; center = None
     if center is None: center = _middle(core)
     if not leak and not cut and peak is not None: center = .3*center+.7*peak           # у слипшегося бабла середина - самое просторное место своей половины
     return Bubble(mask=core, full=full, center=tuple(map(float, center)), ink=ink, bg=bg, cut=cut, leak=leak, box=box, rect=rect, wall=wall, seed=sd, edge=edge, oval=oval)
+
+def _gutter(full, core, tc, ref):
+    """Бабл слился с белым полем между панелями: глаз видит его только до линии панели. -> видимая часть или None, если поля рядом нет.
+    С рамкой не путать: за рамкой бабл спрятан и достраивается овалом."""
+    H, W = full.shape; Y, X = np.mgrid[:H, :W]; keep = np.ones((H, W), bool); y, x = np.where(core); far = max(170, .65*max(np.ptp(x), np.ptp(y))); y0, x0, y1, x1 = y.min(), x.min(), y.max(), x.max(); hit = False
+    for nx, ny, z, n in _panel_lines(~full, tc, ref, far):
+        d0 = tc[0]*nx+tc[1]*ny-z; r = .5*abs(ny)*(ref[2]-ref[0])+.5*abs(nx)*(ref[3]-ref[1])+60; t = np.arange(-1.6*r, 1.6*r); px, py = tc[0]-(tc[0]*nx+tc[1]*ny-z)*nx-ny*t, tc[1]-(tc[0]*nx+tc[1]*ny-z)*ny+nx*t
+        def at(o):
+            u, v = np.round(px+o*nx).astype(int), np.round(py+o*ny).astype(int); ok = (u >= 0) & (u < W) & (v >= 0) & (v < H); return np.where(ok, full[np.clip(v, 0, H-1), np.clip(u, 0, W-1)], False), ok
+        (out, k), (inn, k2), (mid, _) = at(5), at(-5), at(0); k &= k2
+        if k.sum() < 40: continue
+        near = k & (np.abs(t) < r); side = k & ~inn                          # side - по эту сторону линии рисунок: там линия и видна
+        if side.sum() < 12 or out[side].mean() < .78 or not (inn & out & mid & near).any(): continue
+        s = X*nx+Y*ny-z
+        if max(u*nx+v*ny for u in (ref[0], ref[2]) for v in (ref[1], ref[3]))-z > 6: continue      # буквы заходят за линию: там не поле, а продолжение текста
+        if (s[core] > 2).sum() < 25: continue                                     # бабл до линии не достаёт
+        keep &= s <= 0; hit = True
+    m = core & keep
+    if not hit or m.sum() < .3*core.sum(): return None
+    n, l = cv2.connectedComponents(m.astype(np.uint8)); y, x = np.where(m); j = ((x-tc[0])**2+(y-tc[1])**2).argmin(); return l == l[y[j], x[j]]
 
 def _halves(z, V, i):
     """Какие точки z - у овала i: граница двух слитых овалов - прямая через точки, где они пересекаются."""
@@ -270,6 +293,17 @@ def _whole(full, core, tc, ref):
     r = np.abs(_super(P[real], v)-1)*min(v[2], v[3])
     if np.percentile(r, 80) > .07*min(v[2], v[3]): return None                  # форма не овал: достраивать нечего
     k = np.array([v[0]-v[2], v[1]-v[3], v[0]+v[2], v[1]+v[3]])-[x0, y0, x1, y1]; out = max(-k[0]/w[0], -k[1]/w[1], k[2]/w[0], k[3]/w[1]); return v if out > .035 else None
+
+def divide(L):
+    """Несколько отдельных реплик в одном бабле: у каждой своя часть (что ближе к её старым буквам) и своё место, как в оригинале. Середина бабла у них общая, ставить по ней нельзя."""
+    box = lambda B: np.array(B.box, float); apart = lambda a, b: a[2] < b[0] or b[2] < a[0] or a[3] < b[1] or b[3] < a[1]; done = set()
+    for i, A in enumerate(L):
+        if i in done or A.box is None: continue
+        G = [i]+[j for j, B in enumerate(L) if j != i and j not in done and B.box is not None and B.mask.shape == A.mask.shape and (A.mask & B.mask).sum() > .6*min(A.mask.sum(), B.mask.sum())]
+        if len(G) < 2 or not all(apart(box(L[a]), box(L[b])) for a in G for b in G if a < b): continue
+        done |= set(G); m = np.any([L[g].mask for g in G], 0); Y, X = np.mgrid[:m.shape[0], :m.shape[1]]
+        D = np.stack([np.hypot(np.maximum(0, np.maximum(b[0]-X, X-b[2])), np.maximum(0, np.maximum(b[1]-Y, Y-b[3]))) for b in (box(L[g]) for g in G)]); w = D.argmin(0)
+        for n, g in enumerate(G): B = L[g]; b = box(B); B.mask = m & (w == n); B.center = ((b[0]+b[2])/2, (b[1]+b[3])/2); B.cut = False; B.oval = None; B.rect = False
 
 def _rays(full, c, n=180, far=420):
     """Расстояние от центра до первого не-бабла по кругу."""
@@ -551,8 +585,9 @@ def fit_page(items, cap, lead, floor=.86, low=.74):
         if (i, k) not in memo: t, B, F, z = items[i]; memo[i, k] = fit(T_[i], B, F, cap*k*z, (F.step or lead)*cap*k*z)
         return memo[i, k]
     S = [round(s, 2) for s in np.arange(1, floor-.001, -.03)]; k = S[-1]
+    V = [i for i, q in enumerate(items) if q[3] < 1.3*q[2].k] or range(len(items))      # крик крупнее остальных страницу не уменьшает
     for s in S:
-        if sum(one(i, s)['ok'] for i in range(len(items))) >= len(items)-max(1, .15*len(items)): k = s; break
+        if sum(one(i, s)['ok'] for i in V) >= len(V)-max(1, .15*len(V)): k = s; break
     out = []
     for i in range(len(items)):
         r = one(i, k); s = k
@@ -628,7 +663,7 @@ def sound(im, text, C, M, color, dry=.35, seed=1, weight=None, slant=None, jitte
     hs = np.array([H(lo+(hi-lo)*q) for q in m]); ws = np.array([g.shape[1]/cap for g in G])*hs; gp = (.13+gap)*hs
     if cjk and not up: q = float(np.clip(.85*(hi-lo)/max(1, ws.sum()*cs), 1, 1.4)); hs = hs*q; ws = ws*q; gp = gp*q      # иероглифов меньше, чем было букв: они крупнее
     tot = (hs*1.02).sum()+(gap[:-1]*hs[:-1]).sum() if up else (ws.sum()+gp[:-1].sum())*cs; sq = float(np.clip((hi-lo-(0 if up else abs(math.sin(math.atan(k)))*hs.mean()))/tot, .62, 1.4)); u = (lo+hi)/2-tot*(1 if up else sq)/2
-    px0, py0, px1, py1 = max(0, int(x0-60)), max(0, int(y0-60)), min(WW, int(x1+60)), min(HH, int(y1+60)); Q = np.zeros(((py1-py0)*S, (px1-px0)*S), np.float32)
+    pad = 60+int(max(0, tot*(1 if up else sq)-(hi-lo))); px0, py0, px1, py1 = max(0, int(x0-pad)), max(0, int(y0-pad)), min(WW, int(x1+pad)), min(HH, int(y1+pad)); Q = np.zeros(((py1-py0)*S, (px1-px0)*S), np.float32)
     for g, hh, w, q, e_ in zip(G, hs, ws, gp, gap):
         st = hh*1.02 if up else w*sq*cs; c = u+st/2; X, Y = (k*c+b, c) if up else (c, k*c+b); Y += rng.normal()*hh*.03; th = (0 if up else math.atan(k))+math.radians(rng.normal()*jitter); sh = g.shape; r = np.clip((np.arange(sh[0])-(600-cap))/cap, 0, 1)[:, None]
         z = _nz(rng, sh, (4, 260)); e = np.clip((r-.55)/.45, 0, 1)+.6*np.clip((.2-r)/.2, 0, 1); g = g*np.clip(1-np.clip((z*.9+e*1.3-2.25+dry)*3, 0, 1), 0, 1); yy, xx = np.mgrid[:sh[0], :sh[1]].astype(np.float32); g = cv2.remap(g, (xx+_nz(rng, sh, (18, 18))*cap*.01).astype(np.float32), (yy+_nz(rng, sh, (26, 40))*cap*.01).astype(np.float32), cv2.INTER_LINEAR)
@@ -636,18 +671,19 @@ def sound(im, text, C, M, color, dry=.35, seed=1, weight=None, slant=None, jitte
     yy, xx = np.where(Q > .4)                                                     # слово стоит в габаритах оригинала
     if len(yy):
         a0, a1, b0, b1 = xx.min()/S+px0, xx.max()/S+px0, yy.min()/S+py0, yy.max()/S+py0; z = min(1., 1.06*(x1-x0)/(a1-a0), 1.12*(y1-y0)/(b1-b0)); z = max(z, .7)*size; o = np.array([((x0+x1)/2-px0)*S, ((y0+y1)/2-py0)*S])-z*np.array([((a0+a1)/2-px0)*S, ((b0+b1)/2-py0)*S]); Q = cv2.warpAffine(Q, np.float32([[z, 0, o[0]], [0, z, o[1]]]), Q.shape[::-1], flags=cv2.INTER_AREA)
+    xx = np.where(Q.max(1 if up else 0) > .4)[0]; sound.wide = np.ptp(xx)/S/max(1., hi-lo) if len(xx) else 1.
     dn = lambda a: cv2.resize(a, (px1-px0, py1-py0), interpolation=cv2.INTER_AREA)
     for c, w in outline: T._blend(im, dn(cv2.dilate(Q, EL(max(1, round(w*S))))), px0, py0, c)
     T._blend(im, dn(Q), px0, py0, color); return im
 
-def sign(im, text, ink, alpha, color, font=None, weight=None, caps=None, rot=None):
-    """Надпись в несколько строк на предмете (бирка, вывеска, записка): строки через '/'. Наклон, место, размер и толщина каждой строки - с оригинала.
+def sign(im, text, ink, alpha, color, font=None, weight=None, caps=None, rot=None, size=1.):
+    """Надпись на предмете (бирка, вывеска, лента, записка): одна строка или несколько через '/'. Наклон, место, размер и толщина каждой строки - с оригинала.
     ink - буквы оригинала, alpha - они же в градациях; rot - наклон в градусах, если он найден неверно (плюс - правый край выше)."""
     import page as P
     L = [' '.join(t.split()) for t in text.split('/')]; n = len(L); Y, X = np.where(ink); c0 = np.array([X.mean(), Y.mean()]); p = np.c_[X, Y]-c0; r0 = float(np.hypot(*p.T).max())
     def prof(a): v = p[:, 1]*math.cos(a)+p[:, 0]*math.sin(a); h = np.histogram(v, np.arange(-r0-1, r0+2, 1.))[0].astype(float); return float((h*h).sum())
-    A = np.radians(np.arange(-45, 45.1, .5)); a = math.radians(rot) if rot is not None else float(A[np.argmax([prof(q) for q in A])])      # строки видны полосами под верным углом
-    K = 4; R = int(r0)+6; M = np.float32([[math.cos(a)/K, math.sin(a)/K, c0[0]-(R*math.cos(a)+R*math.sin(a))], [-math.sin(a)/K, math.cos(a)/K, c0[1]-(-R*math.sin(a)+R*math.cos(a))]])
+    A = np.radians(np.arange(-45, 45.1, .5) if n > 1 else np.arange(-89, 90, .5)); a = math.radians(rot) if rot is not None else float(A[np.argmax([prof(q) for q in A])])      # строки видны полосами под верным углом
+    K = 4; R = int(1.7*r0)+6; M = np.float32([[math.cos(a)/K, math.sin(a)/K, c0[0]-(R*math.cos(a)+R*math.sin(a))], [-math.sin(a)/K, math.cos(a)/K, c0[1]-(-R*math.sin(a)+R*math.cos(a))]])
     flat = cv2.warpAffine(alpha.astype(np.float32), M, (2*R*K, 2*R*K), flags=cv2.INTER_CUBIC | cv2.WARP_INVERSE_MAP) > .5; _, l, s, _ = cv2.connectedComponentsWithStats(flat.astype(np.uint8), connectivity=8); I = [i for i in range(1, len(s)) if s[i, 4] > 2*K*K]
     if not I: return f'надпись «{text}»: буквы оригинала не найдены - проверь area/color'
     mid = {i: s[i, 1]+s[i, 3]/2 for i in I}; big = sorted([i for i in I if s[i, 3] > .5*np.median([s[i, 3] for i in I])], key=mid.get); v = np.array([mid[i] for i in big]); n0 = min(n, len(big)); cut = np.sort(np.argsort(-np.diff(v))[:n0-1]) if n0 > 1 else []
@@ -662,12 +698,13 @@ def sign(im, text, ink, alpha, color, font=None, weight=None, caps=None, rot=Non
     if N < n: note.append(f'строк в оригинале {N}, в переводе {n}: лишние под последней')
     lead = float(np.median(np.diff([np.median([mid[i] for i in g]) for g in rows]))) if N > 1 else None; wmax = max((s[g, 0]+s[g, 2]).max()-s[g, 0].min() for g in map(np.array, rows))
     for k, t in enumerate(L):
-        g = np.array(rows[min(k, N-1)]); q = np.array([i for i in g if i in big]); hs = s[q, 3].astype(float); m = np.median(hs); top = hs[(hs > 1.25*m) & (hs < 1.75*m)]; fst = float(hs[np.argmin(s[q, 0])]); cap = float(min(np.median(top), fst if t[:1].isupper() and fst > 1.2*m else 1e9)) if low and len(top) else m*1.42 if low else float(np.percentile(hs, 60))
+        g = np.array(rows[min(k, N-1)]); q = np.array([i for i in g if i in big]); hs = s[q, 3].astype(float); m = np.median(hs); joint = low and np.median(s[q, 2]/hs) > 1.25;      # связный почерк: кусок - целое слово, его рост уже с высокими буквами
+        top = hs[(hs > 1.25*m) & (hs < 1.75*m)]; fst = float(hs[np.argmin(s[q, 0])]); cap = float(min(np.median(top), fst if t[:1].isupper() and fst > 1.2*m else 1e9)) if low and len(top) and not joint else float(m) if joint else m*1.42 if low else float(np.percentile(hs, 60))
         foot = s[q, 1]+s[q, 3]; body = foot[np.abs(hs-m) < .15*m] if low else foot; base = float(np.median(body if len(body) else foot)); base += max(0, k-N+1)*(lead or 1.6*cap); st = D[min(k, N-1)]['stroke'] if D[min(k, N-1)] else .13*cap
         w = weight or float(np.clip(np.interp(st/cap, *_hand_scale()), 320, 800)); nm = font or L_.font(T.LANG, w); rf = L_.ref(T.LANG); F0 = T._font(nm, 100); b = F0.pick(rf[0]).getbbox(rf[0], anchor='ls'); unit = -b[1] if rf[0] in 'НH' else (b[3]-b[1])/rf[1]; t = L_.upper(t, T.LANG) if caps else t; rt = L_.rtl(T.LANG)
-        F = T._font(nm, 100*cap/unit); W = F.getlength(t, rt); own = (s[g, 0]+s[g, 2]).max()-s[g, 0].min(); room = max(1.12*own, .6*wmax); z = min(1., room/W); z = max(z, .6)
+        F = T._font(nm, 100*cap/unit); W = F.getlength(t, rt); own = (s[g, 0]+s[g, 2]).max()-s[g, 0].min(); room = max(1.12*own, .6*wmax); z = min(1., room/W); z = max(z, .6)*size
         if z < 1: F = T._font(nm, 100*cap*z/unit); W = F.getlength(t, rt)
-        if z <= .6: note.append(f'ТЕСНО: «{t}», слово короче')
+        if z <= .6*size: note.append(f'ТЕСНО: «{t}», слово короче')
         out.append((t, F, W, (s[g, 0].min()+(s[g, 0]+s[g, 2]).max())/2, base-(1-z)*cap/2, rt, cap*z/K))
     a_ = Image.new('L', (2*R*K, 2*R*K)); d = ImageDraw.Draw(a_)
     for t, F, W, cx, y, rt, _ in out:

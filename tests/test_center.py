@@ -1,5 +1,6 @@
 """Центр бабла на рисованных примерах с известным ответом: python tests/test_center.py
-Английский текст в них нарочно сдвинут от середины: русский должен встать по баблу, а не по старому тексту."""
+Английский текст в них нарочно сдвинут от середины: русский должен встать по баблу, а не по старому тексту.
+Срезанный или закрытый бабл - середина целого овала; слитый с белым полем ('в поле') - середина видимой части."""
 import os, sys
 import numpy as np, cv2
 sys.dont_write_bytecode = True
@@ -41,6 +42,7 @@ def scene(kind, seed, size=1.):
     at, n, w = best
     for i in range(n):
         t = ''.join(rng.choice(list('ABCDEFGHKLMNOPRSTUVWXYZ '), 40)); k = cap/21; cnt = max(3, int(w*rng.uniform(.8, 1)/(k*20))); t = t[:cnt]; (tw, _), _ = cv2.getTextSize(t, cv2.FONT_HERSHEY_SIMPLEX, k, 1); cv2.putText(out, t, (int(at[0]-tw/2), int(at[1]+(i-(n-1)/2)*cap*1.6+cap/2)), cv2.FONT_HERSHEY_SIMPLEX, k, (12,)*3, max(1, round(1.6*size)), cv2.LINE_AA)
+    if kind == 'в поле': v = np.zeros((H, W), np.uint8); cv2.fillPoly(v, poly(O), 1, cv2.LINE_8, 4); y, x = np.where(v[py0:]); c = np.array([x.mean(), y.mean()+py0])      # за линией панели только белое поле: читатель видит бабл до неё
     return out, tuple(map(float, at)), c, (a, b)
 
 def measure(kind, n=24, sizes=(1., 1.8)):
