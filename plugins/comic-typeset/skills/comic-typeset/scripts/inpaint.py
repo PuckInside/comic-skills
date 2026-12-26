@@ -19,7 +19,7 @@ def net():
 def fill(im, m, pad=160):
     """im - RGB uint8, m - маска. Считается только участок вокруг маски."""
     import torch
-    f = net(); ys, xs = np.where(m); y0, x0, y1, x1 = max(0, ys.min()-pad), max(0, xs.min()-pad), min(im.shape[0], ys.max()+pad), min(im.shape[1], xs.max()+pad); a, k = im[y0:y1, x0:x1], m[y0:y1, x0:x1].astype(np.uint8); s = min(1., 1100/max(a.shape[:2])); h, w = a.shape[:2]
+    f = net(); ys, xs = np.where(m); y0, x0, y1, x1 = max(0, ys.min()-pad), max(0, xs.min()-pad), min(im.shape[0], ys.max()+pad), min(im.shape[1], xs.max()+pad); a, k = im[y0:y1, x0:x1], m[y0:y1, x0:x1].astype(np.uint8); s = min(1., 1400/max(a.shape[:2])); h, w = a.shape[:2]
     if s < 1: a, k = cv2.resize(a, None, fx=s, fy=s, interpolation=cv2.INTER_AREA), cv2.resize(k, None, fx=s, fy=s, interpolation=cv2.INTER_NEAREST)
     H, W = -a.shape[0] % 8, -a.shape[1] % 8; A, K = [cv2.copyMakeBorder(z, 0, H, 0, W, cv2.BORDER_REFLECT) for z in (a, k)]
     with torch.no_grad(): o = f(torch.from_numpy(A.copy()).permute(2, 0, 1)[None].float()/255, torch.from_numpy(K)[None, None].float())

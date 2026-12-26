@@ -600,7 +600,7 @@ def _signs(text, up):
         else: o.append(c)
     return o[::-1] if L_.rtl(T.LANG) and not up else o
 
-def sound(im, text, C, M, color, dry=.35, seed=1, weight=None, slant=None, jitter=2.5, outline=(), face=None):
+def sound(im, text, C, M, color, dry=.35, seed=1, weight=None, slant=None, jitter=2.5, outline=(), face=None, size=1.):
     """Буквы встроенного шрифта с щелями сухой кисти. Линия, рост букв и ширина слова - от букв оригинала (C: [(маска, бокс)]).
     dry - сухость кисти: -1 гладко, .35 как маркер, .7 рваная кисть."""
     B = np.array([c[1] for c in C], float); big = B[(B[:, 3]-B[:, 1]) > .5*np.median(B[:, 3]-B[:, 1])]; cx, cy, h = (big[:, 0]+big[:, 2])/2, (big[:, 1]+big[:, 3])/2, big[:, 3]-big[:, 1]; x0, x1 = B[:, 0].min(), B[:, 2].max(); y0, y1 = B[:, 1].min(), B[:, 3].max()
@@ -635,7 +635,7 @@ def sound(im, text, C, M, color, dry=.35, seed=1, weight=None, slant=None, jitte
         s_ = hh/cap; mm = np.array([[math.cos(th), -math.sin(th)], [math.sin(th), math.cos(th)]])@np.array([[s_*(min(1., .8*st/w) if up else sq), -s_*sl], [0, s_*(.86 if up else 1)]])*S; o = np.array([(X-px0)*S, (Y-py0)*S])-mm@np.array([sh[1]/2, 600-cap/2]); g = cv2.GaussianBlur(g, (0, 0), max(.1, .45/(s_*S))); Q = np.maximum(Q, cv2.warpAffine(g, np.hstack([mm, o[:, None]]).astype(np.float32), Q.shape[::-1], flags=cv2.INTER_LINEAR)); u += st+(e_*hh if up else q*sq*cs)
     yy, xx = np.where(Q > .4)                                                     # слово стоит в габаритах оригинала
     if len(yy):
-        a0, a1, b0, b1 = xx.min()/S+px0, xx.max()/S+px0, yy.min()/S+py0, yy.max()/S+py0; z = min(1., 1.06*(x1-x0)/(a1-a0), 1.12*(y1-y0)/(b1-b0)); z = max(z, .7); o = np.array([((x0+x1)/2-px0)*S, ((y0+y1)/2-py0)*S])-z*np.array([((a0+a1)/2-px0)*S, ((b0+b1)/2-py0)*S]); Q = cv2.warpAffine(Q, np.float32([[z, 0, o[0]], [0, z, o[1]]]), Q.shape[::-1], flags=cv2.INTER_AREA)
+        a0, a1, b0, b1 = xx.min()/S+px0, xx.max()/S+px0, yy.min()/S+py0, yy.max()/S+py0; z = min(1., 1.06*(x1-x0)/(a1-a0), 1.12*(y1-y0)/(b1-b0)); z = max(z, .7)*size; o = np.array([((x0+x1)/2-px0)*S, ((y0+y1)/2-py0)*S])-z*np.array([((a0+a1)/2-px0)*S, ((b0+b1)/2-py0)*S]); Q = cv2.warpAffine(Q, np.float32([[z, 0, o[0]], [0, z, o[1]]]), Q.shape[::-1], flags=cv2.INTER_AREA)
     dn = lambda a: cv2.resize(a, (px1-px0, py1-py0), interpolation=cv2.INTER_AREA)
     for c, w in outline: T._blend(im, dn(cv2.dilate(Q, EL(max(1, round(w*S))))), px0, py0, c)
     T._blend(im, dn(Q), px0, py0, color); return im
