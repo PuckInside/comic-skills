@@ -7,7 +7,7 @@
 
 ![Оригинал, клин и русская версия](docs/hero.jpg)
 
-![Лицензия MIT](https://img.shields.io/badge/код-MIT-ffcf4a) ![Claude Code](https://img.shields.io/badge/Claude_Code-плагин-14161b) ![claude.ai](https://img.shields.io/badge/claude.ai-скилл-14161b)
+![Код: MIT](docs/badge-mit.svg) ![Claude Code: плагин](docs/badge-code.svg) ![claude.ai: скилл](docs/badge-ai.svg)
 
 [Быстрый старт](#быстрый-старт) · [Примеры](#примеры) · [Что писать Claude](#что-писать-claude) · [Установка](#установка) · [Как это работает](#как-это-работает) · [Ограничения](#ограничения)
 
