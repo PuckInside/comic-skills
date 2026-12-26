@@ -86,9 +86,17 @@ Claudeのウェブ版とアプリは[ZIPでのインストール](#claudeai)を�
 
 <sub>漫画：[bitwam](https://github.com/TheLemmaLlama/bitwam-Back-in-this-world-as-myself)、作者 TheLemmaLlama、[CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/deed.ja)。</sub>
 
+### ページ全体
+
+セリフ、叫び、描き文字のある1ページ。左が原作、右が翻訳です。
+
+![Pepper&Carrotのページの処理前と処理後](docs/page.jpg)
+
+<sub>漫画：[Pepper&Carrot](https://www.peppercarrot.com) 第6話、作者 David Revoy、[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.ja)。変更点：文字と擬音を翻訳し、擬音の下の背景を描き足しました。</sub>
+
 ### 描き文字
 
-色、位置、向きは原作に合わせます。
+タッチ、線の太さ、高さ、色、位置は原作に合わせます。筆文字は作者自身の筆跡から組み立て、均一なマーカー文字は同じ太さの線で描きます。
 
 ![描き文字の処理前と処理後](docs/sounds.jpg)
 

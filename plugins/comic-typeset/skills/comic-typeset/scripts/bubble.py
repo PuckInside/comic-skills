@@ -488,7 +488,18 @@ def _breaks(P, words=()):
 def layouts(words, br, F, B, cap, lead):
     """Лучшие разбивки: контур строк повторяет контур бабла (уменьшенная копия его формы), а не просто влезает."""
     flat = B.rect or F.vert; n = len(words); P = [plain([w]) for w in words]; ref = lambda a, b: F.width(line(words[a:b]))*cap
-    if br: e = [0]+br+[n]; e = sorted(set(e)); return [([words[a:b] for a, b in zip(e, e[1:])], 0.)]
+    if br:
+        e = sorted({0, *br, n}); G = [(a, b) for a, b in zip(e, e[1:])]; mx = (B.ch[0]+B.ch[1]).max()-2*B.air if not B.cut and not F.vert else 1e9; out = [([words[a:b] for a, b in G], 0.)]
+        if any(b-a > 1 and ref(a, b) > mx for a, b in G):                          # заданная строка не влезает ни на какой высоте: делится по словам на равные части
+            H_ = []
+            for a, b in G:
+                m = max(1, math.ceil(ref(a, b)/max(1, .9*mx))) if ref(a, b) > mx else 1; c = [a]
+                for j in range(1, m):
+                    z = [i for i in range(c[-1]+1, b) if words[i][-1] != 'glue']
+                    if z: c.append(min(z, key=lambda i: abs(ref(a, i)-ref(a, b)*j/m)))
+                H_ += list(zip(c, c[1:]+[b]))
+            out.append(([words[a:b] for a, b in H_], .3))
+        return out
     wd = np.array([ref(i, i+1) for i in range(n)]); sp = F.width([(' ', False, False)])*cap; glue = np.array([w[-1] == 'glue' for w in words]); cs = np.r_[0, np.cumsum(wd+np.where(glue, 0, sp))]; W = lambda a, b: cs[b]-cs[a]-(0 if glue[a] else sp)
     L, R = B.ch; H = len(L); ys = np.where((L+R) > 0)[0]; cy = B.center[1]; top, bot = cy-ys.min(), ys.max()-cy; half = max(8., min(top, bot) if not B.cut else (top+bot)/2); q = _breaks(P, words); total = cs[n]-sp; air = B.air; out = {}
     room = lambda y: 2*min(np.interp(np.clip(y+d, 0, H-1), np.arange(H), L) for d in (-cap/2, cap/2)) if B.rect else float(np.min([np.interp(np.clip(y+d, 0, H-1), np.arange(H), L+R) for d in (-cap/2, cap/2)]))
@@ -597,8 +608,8 @@ def fit_page(items, cap, lead, floor=.86, low=.74):
         out.append(r)
     return out, k
 
-def draw(im, r, F, color=(12, 12, 12), outline=None, ss=8):
-    """Вклеить уложенную реплику."""
+def draw(im, r, F, color=(12, 12, 12), outline=(), ss=8):
+    """Вклеить уложенную реплику. outline - кольца [(цвет, ширина)] от внешнего к внутреннему."""
     cap, lead, L = r['cap'], r['lead'], r['lines']
     if F.vert: return _draw_columns(im, r, F, color, outline, 4)
     W = int(max(F.width(line(w)) for w in L)*cap)+60; H = int(lead*len(L)+cap*(1 if F.k == 1. else 2))+30; ix, iy = int(np.floor(r['x']-W/2)), int(np.floor(r['y']-H/2)); A = np.zeros((H*ss, W*ss), np.uint8); sz = F.size(cap, ss)
@@ -609,7 +620,7 @@ def draw(im, r, F, color=(12, 12, 12), outline=None, ss=8):
             for f, g, q in fs.runs(t, F.rtl): d.text((u, 2*cap*ss), g, font=f, fill=255, anchor='ls', direction=q); u += f.getlength(g, direction=q)
             sl = F.tilt(b, it); M = np.float32([[F.wide, -sl, (x-pad*F.wide)*ss+sl*(2*cap-cap/2)*ss], [0, 1, (base-2*cap)*ss]]); A = np.maximum(A, cv2.warpAffine(np.array(a), M, (W*ss, H*ss), flags=cv2.INTER_LINEAR)); x += w
     dn = lambda z: cv2.resize(z, (W, H), interpolation=cv2.INTER_AREA)/255.
-    if outline: T._blend(im, dn(cv2.dilate(A, EL(max(1, round(outline[1]*ss))))), ix, iy, outline[0])
+    for c, w in outline: T._blend(im, dn(cv2.dilate(A, EL(max(1, round(w*ss))))), ix, iy, c)
     T._blend(im, dn(A), ix, iy, color); return im
 
 def _draw_columns(im, r, F, color, outline, ss):
@@ -620,7 +631,7 @@ def _draw_columns(im, r, F, color, outline, ss):
         rs = line(ws); y = cy-F.width(rs)*cap/2 if top is None else top
         for t, b, _ in rs: column(a, (cx-ix-(i-(m-1)/2)*lead)*ss, (y-iy)*ss, t, F.get(b, sz), sz); y += F.width([(t, b, False)])*cap
     A = np.array(a); dn = lambda z: cv2.resize(z, (W, H), interpolation=cv2.INTER_AREA)/255.
-    if outline: T._blend(im, dn(cv2.dilate(A, EL(max(1, round(outline[1]*ss))))), ix, iy, outline[0])
+    for c, w in outline: T._blend(im, dn(cv2.dilate(A, EL(max(1, round(w*ss))))), ix, iy, c)
     T._blend(im, dn(A), ix, iy, color); return im
 
 # ---------- звук ровными рисованными буквами ----------
@@ -676,15 +687,15 @@ def sound(im, text, C, M, color, dry=.35, seed=1, weight=None, slant=None, jitte
     for c, w in outline: T._blend(im, dn(cv2.dilate(Q, EL(max(1, round(w*S))))), px0, py0, c)
     T._blend(im, dn(Q), px0, py0, color); return im
 
-def sign(im, text, ink, alpha, color, font=None, weight=None, caps=None, rot=None, size=1.):
+def sign(im, text, ink, alpha, color, font=None, weight=None, caps=None, rot=None, size=1., outline=(), slant=None):
     """Надпись на предмете (бирка, вывеска, лента, записка): одна строка или несколько через '/'. Наклон, место, размер и толщина каждой строки - с оригинала.
-    ink - буквы оригинала, alpha - они же в градациях; rot - наклон в градусах, если он найден неверно (плюс - правый край выше)."""
+    ink - буквы оригинала, alpha - они же в градациях; rot - наклон в градусах, если он найден неверно (плюс - правый край выше); outline - кольца [(цвет, ширина)] от внешнего к внутреннему; slant - курсив: .2 - верх букв вправо на пятую часть высоты."""
     import page as P
     L = [' '.join(t.split()) for t in text.split('/')]; n = len(L); Y, X = np.where(ink); c0 = np.array([X.mean(), Y.mean()]); p = np.c_[X, Y]-c0; r0 = float(np.hypot(*p.T).max())
     def prof(a): v = p[:, 1]*math.cos(a)+p[:, 0]*math.sin(a); h = np.histogram(v, np.arange(-r0-1, r0+2, 1.))[0].astype(float); return float((h*h).sum())
     A = np.radians(np.arange(-45, 45.1, .5) if n > 1 else np.arange(-89, 90, .5)); a = math.radians(rot) if rot is not None else float(A[np.argmax([prof(q) for q in A])])      # строки видны полосами под верным углом
     K = 4; R = int(1.7*r0)+6; M = np.float32([[math.cos(a)/K, math.sin(a)/K, c0[0]-(R*math.cos(a)+R*math.sin(a))], [-math.sin(a)/K, math.cos(a)/K, c0[1]-(-R*math.sin(a)+R*math.cos(a))]])
-    flat = cv2.warpAffine(alpha.astype(np.float32), M, (2*R*K, 2*R*K), flags=cv2.INTER_CUBIC | cv2.WARP_INVERSE_MAP) > .5; _, l, s, _ = cv2.connectedComponentsWithStats(flat.astype(np.uint8), connectivity=8); I = [i for i in range(1, len(s)) if s[i, 4] > 2*K*K]
+    soft = cv2.warpAffine(alpha.astype(np.float32), M, (2*R*K, 2*R*K), flags=cv2.INTER_CUBIC | cv2.WARP_INVERSE_MAP); flat = soft > .5; _, l, s, _ = cv2.connectedComponentsWithStats(flat.astype(np.uint8), connectivity=8); I = [i for i in range(1, len(s)) if s[i, 4] > 2*K*K]
     if not I: return f'надпись «{text}»: буквы оригинала не найдены - проверь area/color'
     mid = {i: s[i, 1]+s[i, 3]/2 for i in I}; big = sorted([i for i in I if s[i, 3] > .5*np.median([s[i, 3] for i in I])], key=mid.get); v = np.array([mid[i] for i in big]); n0 = min(n, len(big)); cut = np.sort(np.argsort(-np.diff(v))[:n0-1]) if n0 > 1 else []
     rows = [list(g) for g in np.split(np.array(big), np.array(cut, int)+1)]
@@ -706,12 +717,15 @@ def sign(im, text, ink, alpha, color, font=None, weight=None, caps=None, rot=Non
         if z < 1: F = T._font(nm, 100*cap*z/unit); W = F.getlength(t, rt)
         if z <= .6*size: note.append(f'ТЕСНО: «{t}», слово короче')
         out.append((t, F, W, (s[g, 0].min()+(s[g, 0]+s[g, 2]).max())/2, base-(1-z)*cap/2, rt, cap*z/K))
-    a_ = Image.new('L', (2*R*K, 2*R*K)); d = ImageDraw.Draw(a_)
-    for t, F, W, cx, y, rt, _ in out:
-        x = cx-W/2
+    a_ = np.zeros((2*R*K, 2*R*K), np.uint8); tl = P._tilt(P._tilt_curve(soft))
+    if slant is None and font is None and tl > .12: note.append(f'буквы оригинала с наклоном {tl:.2f}: добавь slant={tl:.2f}')
+    for t, F, W, cx, y, rt, h_ in out:
+        x = cx-W/2; b_ = Image.new('L', a_.shape[::-1]); d = ImageDraw.Draw(b_)
         for f, u, dr in F.runs(t, rt): d.text((x, y), u, font=f, fill=255, anchor='ls', direction=dr); x += f.getlength(u, direction=dr)
+        a_ = np.maximum(a_, cv2.warpAffine(np.array(b_), np.float32([[1, -slant, slant*(y-h_*K/2)], [0, 1, 0]]), a_.shape[::-1], flags=cv2.INTER_LINEAR) if slant else np.array(b_))
     H_, W_ = im.shape[:2]; x0, y0, x1, y1 = max(0, int(c0[0]-1.5*R)), max(0, int(c0[1]-1.5*R)), min(W_, int(c0[0]+1.5*R)+1), min(H_, int(c0[1]+1.5*R)+1); Z = 4; q = np.linalg.inv(np.vstack([M, [0, 0, 1]])); S_ = np.array([[1/Z, 0, x0], [0, 1/Z, y0], [0, 0, 1]])
-    al = cv2.warpAffine(np.array(a_).astype(np.float32)/255, (q@S_)[:2].astype(np.float32), ((x1-x0)*Z, (y1-y0)*Z), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP); T._blend(im, cv2.resize(al, (x1-x0, y1-y0), interpolation=cv2.INTER_AREA), x0, y0, color)
+    al = cv2.warpAffine(np.array(a_).astype(np.float32)/255, (q@S_)[:2].astype(np.float32), ((x1-x0)*Z, (y1-y0)*Z), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP)
+    for c, w in [*outline, (color, 0)]: T._blend(im, cv2.resize(cv2.dilate(al, EL(max(1, round(w*Z)))) if w else al, (x1-x0, y1-y0), interpolation=cv2.INTER_AREA), x0, y0, c)
     return f"надпись «{' / '.join(o[0] for o in out)}»: наклон {math.degrees(a):.0f}°, буквы "+', '.join(f'{o[6]:.0f}' for o in out)+' px'+(', заглавные' if caps else '')+''.join('. '+x for x in note)
 
 def _hand_scale():

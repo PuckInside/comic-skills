@@ -86,9 +86,17 @@ Claude 网页版和应用请看[压缩包安装](#claudeai)。
 
 <sub>漫画：[bitwam](https://github.com/TheLemmaLlama/bitwam-Back-in-this-world-as-myself)，作者 TheLemmaLlama，[CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/deed.zh-hans)。</sub>
 
+### 整页示例
+
+同一页上的对话、喊叫和拟声词：左为原作，右为译文。
+
+![Pepper&Carrot 页面处理前后](docs/page.jpg)
+
+<sub>漫画：[Pepper&Carrot](https://www.peppercarrot.com) 第 6 话，作者 David Revoy，[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.zh-hans)。改动：翻译了文字和拟声词，补画了拟声词下的背景。</sub>
+
 ### 拟声词
 
-颜色、位置和方向取自原作。
+笔触、粗细、字高、颜色和位置取自原作。毛笔字由作者自己的笔画拼成，粗细均匀的马克笔字用同样粗细的线条绘制。
 
 ![拟声词处理前后](docs/sounds.jpg)
 

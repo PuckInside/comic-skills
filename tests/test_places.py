@@ -1,7 +1,8 @@
 """Место надписи в трудных случаях: python tests/test_places.py
 Бабл, слитый с белым полем; две реплики в одном бабле; длинный звук; крик на странице; надпись в одну строку на ленте;
-звук на поле рядом с таким баблом; регистр и жирность в коротких репликах; точка мимо бабла."""
-import os, sys, io, contextlib, tempfile
+звук на поле рядом с таким баблом; регистр и жирность в коротких репликах; точка мимо бабла;
+текст с обводкой прямо на рисунке; записи outline; одно слово набором."""
+import os, re, sys, io, contextlib, tempfile
 import numpy as np, cv2
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.environ.get('SCRIPTS') or os.path.join(os.path.dirname(os.path.abspath(__file__)), '../plugins/comic-typeset/skills/comic-typeset/scripts'))
@@ -79,8 +80,63 @@ def low():
 def miss():
     im = np.full((420, 700, 3), 255, np.uint8); cv2.ellipse(im, (200, 200), (120, 70), 0, 0, 360, K, 3); write(im, 'HELLO\nTHERE', (200, 200), 13, K); cv2.circle(im, (500, 200), 3, K, -1); _, _, log, _, _ = run(im, text=[('Совсем не туда попали', (500, 215))]); return [] if 'ТОЧКА МИМО' in log or 'букв в этом месте не нашлось' in log else ['нет предупреждения']
 
+def halo(bg):
+    """Чёрные буквы с белой обводкой прямо на рисунке: фон того же цвета, что и буквы. Находятся буквы, а не фон."""
+    im = np.full((420, 700, 3), 6, np.uint8)
+    if bg == 'растр': im[::4, ::4] = im[2::4, 2::4] = 150
+    if bg == 'серый': im[:] = 120
+    c = (350, 210); a = np.full((420, 700, 3), 0, np.uint8); write(a, 'ТЫ НЕ\nПОВЕРИШЬ', c, 18, W); im[cv2.dilate(a.max(2), U.EL(5)) > 100] = 255; write(im, 'ТЫ НЕ\nПОВЕРИШЬ', c, 18, K); src = im.astype(int); q = np.s_[160:262, 250:450]
+    clean, out, log, _, _ = run(im, sfx=[dict(text='КАК ЖЕ/Я РАД', area=(262, 168, 438, 252), color='black', outline=[('white', 3)], inpaint=False)]); m = re.search(r'буквы ([\d, ]+) px', log)
+    if not m: return ['букв не нашлось: '+log.strip()[-120:]]
+    h = [int(v) for v in m[1].split(',')]; lt = lambda z: (z[q].min(2) > 215); body = cv2.morphologyEx(lt(out).astype(np.uint8), cv2.MORPH_CLOSE, U.EL(6)) > 0; dark = ((out[q].max(2) < 60) & body).sum()
+    return ([] if len(h) == 2 and all(15 <= v <= 21 for v in h) else [f'высота букв {h}, в оригинале 18'])+([] if .25*lt(src).sum() < lt(out).sum() else [f'обводки почти нет: {lt(out).sum()} точек, в оригинале {lt(src).sum()}'])+([] if dark > 400 else ['буквы не видны'])+([] if lt(clean).sum() < 30 else [f'следы обводки: {lt(clean).sum()} точек'])
+
+def edge():
+    """Звук с обводкой обрезан краем страницы и слипся с соседним: это буквы, а не фон."""
+    im = np.full((300, 500, 3), (150, 60, 60), np.uint8); a = np.zeros((300, 500, 3), np.uint8); cv2.putText(a, 'SQUIT', (-22, 170), cv2.FONT_HERSHEY_DUPLEX, 3, W, 14, cv2.LINE_AA); cv2.line(a, (250, 150), (420, 130), W, 12, cv2.LINE_AA); cv2.line(a, (420, 130), (420, 299), W, 12, cv2.LINE_AA)
+    im[cv2.dilate(a.max(2), U.EL(4)) > 100] = 20; im[a.max(2) > 100] = (245, 210, 30); area = (0, 90, 330, 190); m = P.sfx_mask(im, area, (245, 210, 30)); n = P.lit(im, m, (245, 210, 30), area); return [] if n.sum() > .97*m.sum() else [f'осталось {n.sum()/m.sum():.0%} букв']
+
+def rings():
+    """outline у реплики: имя цвета и число, список колец, цвет числами - одно и то же. Два кольца - видны оба."""
+    im = np.full((300, 400, 3), 235, np.uint8); cv2.ellipse(im, (200, 150), (150, 90), 0, 0, 360, W, -1, cv2.LINE_AA); cv2.ellipse(im, (200, 150), (150, 90), 0, 0, 360, K, 3, cv2.LINE_AA); write(im, 'HELLO\nTHERE', (200, 150), 16, K); R = []; bad = []
+    for o in ([('red', 4)], ('red', 4), ((255, 0, 0), 4), [((255, 0, 0), 4)]):
+        try: R.append(run(im, text=[('Привет вам', (200, 180), dict(outline=o))])[1])
+        except Exception as e: bad.append(f'{o}: {type(e).__name__} {str(e)[:60]}')
+    red = lambda a: ((a[..., 0] > 200) & (a[..., 1] < 60)).sum()
+    if not bad and (red(R[0]) < 200 or any((r != R[0]).any() for r in R)): bad.append('записи дают разное')
+    if not bad: a = run(im, text=[('Привет вам', (200, 180), dict(outline=[((0, 0, 255), 7), ('red', 3)]))])[1]; bad += [] if red(a) > 200 and ((a[..., 2] > 200) & (a[..., 0] < 60)).sum() > 200 else ['второго кольца не видно']
+    try: run(im, text=[('Привет вам', (200, 180), dict(outline='white'))]); bad.append('ошибка в записи не замечена')
+    except ValueError as e: bad += [] if 'outline' in str(e) else [f'непонятная ошибка: {e}']
+    return bad
+
+def italic():
+    """Буквы оригинала наклонены: скрипт подсказывает slant, с ним наклон тот же."""
+    a = np.zeros((420, 700, 3), np.uint8); write(a, 'НИНА ПИЛИ\nИНЕЙ НЕ ПИЛ', (350, 210), 24, W); a = cv2.warpAffine(a, np.float32([[1, -.22, .22*210], [0, 1, 0]]), (700, 420)); im = np.full((420, 700, 3), 90, np.uint8); im = np.maximum(im, a); it = dict(text='ПЕЙ НИНА/ИЛИ НЕ ПЕЙ', area=(190, 150, 510, 270), color='white')
+    _, _, log, _, _ = run(im, sfx=[it]); _, out, _, _, _ = run(im, sfx=[dict(it, slant=.22)]); t = P._tilt(P._tilt_curve(cv2.resize(((out[140:280, 180:520].min(2)-90)/165).astype(np.float32), None, fx=4, fy=4, interpolation=cv2.INTER_CUBIC))); return ([] if 'slant=' in log else ['нет подсказки'])+([] if .12 < t < .32 else [f'наклон {t:.2f} вместо 0.22'])
+
+def even():
+    """Ровный фон вокруг всего пятна - ровная заливка. Рисунок хотя бы с одного края - всё пятно нейросети: полузаливка даёт ступеньки."""
+    import inpaint as I
+    a = np.full((300, 600, 3), 9, np.uint8); a[:, 400:] = np.random.default_rng(1).integers(0, 255, (300, 200, 1)); g = np.zeros((300, 600), bool); g[40:200, 40:300] = True; g[230:260, 40:500] = True
+    b, e = I.plain(a, g); return ([] if e[40:200, 40:300].all() and abs(b[40:200, 40:300].astype(int)-9).max() < 3 else ['ровный фон не узнан'])+(['рисунок принят за ровный фон'] if e[230:260].any() else [])
+
+def border():
+    """Звук перекрыл белое поле между кадрами: рамки и поле продолжаются прямо, штриховка рядом - нет."""
+    import inpaint as I, math
+    im = np.full((700, 700, 3), 150, np.uint8); rg = np.random.default_rng(2)
+    for x in range(0, 700, 9): cv2.line(im, (x, int(rg.integers(0, 80))), (x+30, 699), (60,)*3, 2, cv2.LINE_AA)
+    a, b = np.array([250, -20]), np.array([420, 720]); u = (b-a)/np.hypot(*(b-a)); k = np.array([-u[1], u[0]]); cv2.fillPoly(im, [np.int32([a+k*22, b+k*22, b-k*22, a-k*22])], W, cv2.LINE_AA)
+    for s in (-22, 22): cv2.line(im, tuple(np.int32(a+k*s)), tuple(np.int32(b+k*s)), K, 5, cv2.LINE_AA)
+    g = np.zeros((700, 700), bool); g[230:470, 180:500] = True; bad = im.copy(); bad[g] = 150; out = bad.copy(); n = I.straight(bad, out, g); p = lambda s, t: out[tuple((a+k*s+u*t).round().astype(int)[::-1])].astype(int); T = range(290, 480, 10)
+    r = ([] if all(p(0, t).min() > 235 for t in T) else ['поле не белое'])+([] if all(p(s, t).max() < 70 for t in T for s in (-22, 22)) else ['рамка прервана']); d = (out != bad).any(2); far = np.abs((np.stack(np.meshgrid(np.arange(700), np.arange(700)), -1)-a)@k) > 40; return r+([] if not (d & far).any() else ['продолжена штриховка'])
+
+def word():
+    """Одно слово поверх рисунка набором, а не рисованным звуком: style='sign'."""
+    im = np.full((300, 500, 3), 120, np.uint8); write(im, 'ЁСИКИ', (250, 150), 20, W); _, _, log, _, _ = run(im, sfx=[dict(text='ДАВАЙ', style='sign', area=(180, 125, 320, 175), color='white')]); return [] if 'надпись «ДАВАЙ»' in log else ['слово нарисовано как звук']
+
 CASES = {'поле сверху': lambda: gutter('top'), 'поле справа': lambda: gutter('right'), 'поле слева': lambda: gutter('left'), 'чёрная рамка: целый овал': framed, 'две реплики в бабле': pair, 'одна высокая буква': tall, 'длинный звук': longer, 'крик не уменьшает страницу': shout,
-         'лента прямо': lambda: ribbon(0), 'лента под углом 60': lambda: ribbon(60), 'звук на белом поле': margin, 'жирная реплика': bold, 'строчные в коротких репликах': low, 'точка мимо бабла': miss}
+         'лента прямо': lambda: ribbon(0), 'лента под углом 60': lambda: ribbon(60), 'звук на белом поле': margin, 'жирная реплика': bold, 'строчные в коротких репликах': low, 'точка мимо бабла': miss,
+         'текст с обводкой на чёрном': lambda: halo('чёрный'), 'текст с обводкой на растре': lambda: halo('растр'), 'текст с обводкой на сером': lambda: halo('серый'), 'звук с обводкой у края страницы': edge, 'записи обводки': rings, 'наклонные буквы': italic, 'ровный фон': even, 'рамка под звуком': border, 'одно слово набором': word}
 
 def one(k):
     try: return k, CASES[k]()

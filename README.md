@@ -86,9 +86,17 @@ In a [test](tests/test_center.py) on drawn balloons with a known centre, the ave
 
 <sub>Comic: [bitwam](https://github.com/TheLemmaLlama/bitwam-Back-in-this-world-as-myself) by TheLemmaLlama, [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).</sub>
 
+### A whole page
+
+Dialogue, shouts and a sound effect on one page: original on the left, translation on the right.
+
+![A Pepper&Carrot page before and after](docs/page.jpg)
+
+<sub>Comic: [Pepper&Carrot](https://www.peppercarrot.com), episode 6, by David Revoy, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changes: text and sounds translated, background under the sounds redrawn.</sub>
+
 ### Sound effects
 
-Colour, position and direction come from the original.
+Manner, stroke width, height, colour and position come from the original. Brush letters are assembled from the artist’s own strokes; even marker letters are drawn with a line of the same width.
 
 ![Sound effects before and after](docs/sounds.jpg)
 

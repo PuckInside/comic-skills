@@ -17,9 +17,10 @@ The translations were made by AI and not checked by native speakers. Every trans
 - Based on the universe of Hereva created by David Revoy with contributions by Craig Maloney.
 - Licence: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 - The file comes from the [ollm/OpenComic](https://github.com/ollm/OpenComic) repository.
-- Changes: English sound effects erased and replaced with Russian, Spanish and Japanese ones, the background under them redrawn, the image recompressed as JPEG. This is an unofficial translation, neither checked nor endorsed by the author.
+- Changes to episode 2: English sound effects erased and replaced with Russian, Spanish and Japanese ones, the background under them redrawn, the image recompressed as JPEG. This is an unofficial translation, neither checked nor endorsed by the author.
+- Episode 6 “The Potion Contest”, pages 7 and 8 (`ep06_*`): English lettering from the [official translation repository](https://github.com/Deevad/peppercarrot_ep06_translation), CC BY 4.0. Changes: pages scaled down, dialogue and sound effects replaced with Russian ones, the background under the sounds redrawn. Also unofficial, neither checked nor endorsed by the author.
 
-The same terms apply to the pictures in `docs/`: `sounds.jpg` and `inpaint.jpg` come from Pepper&Carrot, the other JPEG files from bitwam. `demo.gif` uses both.
+The same terms apply to the pictures in `docs/`: `sounds.jpg`, `inpaint.jpg` and `page.jpg` come from Pepper&Carrot, the other JPEG files from bitwam. `demo.gif` uses both.
 
 ## Reproduce
 
@@ -35,4 +36,8 @@ python examples/bitwam/make.py
 python examples/pepper-carrot/make.py
 ```
 
-Add a language code to build only that language, for example `ja`. The results go to `examples/*/out/`. On its first run the second example downloads PyTorch and the LaMa model (the model alone is about 200 MB).
+```bash
+python examples/pepper-carrot/make_ep06.py
+```
+
+Add a language code to build only that language, for example `ja`. The results go to `examples/*/out/`. On its first run a Pepper&Carrot example downloads PyTorch and the LaMa model (the model alone is about 200 MB).

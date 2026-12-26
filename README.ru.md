@@ -86,9 +86,17 @@ Claude читает страницу и переводит. Скрипт сти�
 
 <sub>Комикс: [bitwam](https://github.com/TheLemmaLlama/bitwam-Back-in-this-world-as-myself), автор TheLemmaLlama, [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/deed.ru).</sub>
 
+### Страница целиком
+
+Реплики, крики и звук на одной странице: слева оригинал, справа перевод.
+
+![Страница Pepper&Carrot до и после](docs/page.jpg)
+
+<sub>Комикс: [Pepper&Carrot](https://www.peppercarrot.com), эпизод 6, автор David Revoy, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.ru). Изменено: текст и звуки переведены, фон под звуками дорисован.</sub>
+
 ### Звуки
 
-Цвет, место и направление строки взяты у оригинала.
+Манера, толщина, рост, цвет и место взяты у оригинала. Кистевые буквы складываются из мазков самого автора, буквы ровным фломастером рисуются линией той же толщины.
 
 ![Звуки до и после](docs/sounds.jpg)
 
