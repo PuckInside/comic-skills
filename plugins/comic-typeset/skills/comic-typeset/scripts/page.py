@@ -96,6 +96,7 @@ def front(im, B):
     """Бабл вместе с белыми линиями контура, которые выходят за его край."""
     if B.box is None: return B.full
     y, x = np.where(B.full); H, W = B.full.shape; q = np.s_[max(0, y.min()-30):min(H, y.max()+31), max(0, x.min()-30):min(W, x.max()+31)]; same = (np.abs(im[q].astype(int)-np.array(B.bg)).max(2) < 40) | (B.full[q] & (np.abs(im[q].astype(int)-np.array(B.bg)).max(2) < 40)); _, l = cv2.connectedComponents(same.astype(np.uint8), connectivity=8); ids = np.setdiff1d(np.unique(l[B.full[q] & same]), [0]); m = np.zeros((H, W), bool); m[q] = np.isin(l, ids)
+    if B.ink.any(): t = B.ink & ~strokes(im, B, _color(im, B.ink, B.bg)); m |= B.full & (cv2.dilate(t.astype(np.uint8), np.ones((5, 5), np.uint8)) > 0)      # под буквами тоже бабл, а не дырка
     return m if (m & ~B.full).sum() < .5*B.full.sum() else B.full & m
 
 def _color(im, ink, bg):
@@ -319,6 +320,38 @@ class Page:
                     if good: self.bank.setdefault((ch, tuple(np.array(col)//80)), []).append((m, b, M['stroke']))
         return self
 
+    def fixes(self, items):
+        """Исключения: одно место правится отдельно, остальная страница не меняется ни на точку."""
+        for o in items:
+            if callable(o): was = self.clean.copy(); o(self); self.note(f'исключение «{getattr(o, "__doc__", None) or o.__name__}»: своя функция, изменено точек {int((was != self.clean).any(2).sum())}'); continue
+            a, do = o['area'], o.get('do', 'keep'); q = np.array(a, float); q = np.array([(q[0], q[1]), (q[2], q[1]), (q[2], q[3]), (q[0], q[3])]) if q.ndim == 1 else q; H, W = self.src.shape[:2]; z = np.zeros((H, W), np.uint8); cv2.fillPoly(z, [q.astype(np.int32)], 1); m = z > 0
+            if do not in ('keep', 'paint', 'inpaint', 'clone'): raise ValueError(f"fix: do='{do}' нет, есть keep, paint, inpaint, clone")
+            if not m.any(): self.note(f'исключение {do} {a}: место вне страницы, ничего не сделано'); continue
+            if do == 'keep': new = self.src
+            elif do == 'paint': new = np.full_like(self.src, NAMED.get(o.get('color', 'white'), o.get('color', 'white')))
+            elif do == 'clone': dx, dy = [int(round(v)) for v in o['by']]; y, x = np.where(m); new = self.clean.copy(); new[y, x] = self.clean[np.clip(y+dy, 0, H-1), np.clip(x+dx, 0, W-1)]
+            else:
+                try: import inpaint as I; new = I.fill(self.clean, m)
+                except Exception as e: new = self.clean.copy(); T.fill_auto(new, m); self.note(f'исключение inpaint: нейросеть недоступна ({str(e)[:80]}), залито проще')
+            self.clean[m] = new[m]; x, y = q.min(0), q.max(0); self.view.append((x[0]-14, x[1]-14, y[0]+15, y[1]+15)); self.note(f"исключение {do} {tuple(int(v) for v in (*x, *y))}: {o.get('why') or 'причина не указана'}")
+
+    def missed(self, items):
+        """Необведённые звуки: пятна того же цвета и не тоньше букв, которых не коснулось стирание. Чёрный, белый и серый пропускаются: там весь рисунок."""
+        gone = cv2.dilate((np.abs(self.src.astype(int)-self.clean).max(2) > 12).astype(np.uint8), np.ones((5, 5), np.uint8)) > 0; out = []; todo = {}
+        for o, col, ink, C, M in self.S:
+            c = np.array(NAMED.get(col, col), float)
+            if 'at' not in o and np.ptp(c) > 60: todo.setdefault(tuple(c), []).append(ink)
+        for c, inks in todo.items():
+            same = np.abs(self.src.astype(int)-np.array(c)).max(2) < 45; w = min(np.percentile(T._dt(i)[i], 90) for i in inks); big = min(np.percentile(cv2.connectedComponentsWithStats(i.astype(np.uint8))[2][1:, 4], 75) for i in inks); left = (same & ~gone).astype(np.uint8)
+            top = max(np.percentile(T._dt(i)[i], 99) for i in inks); found = []
+            r = max(1, int(.6*w)); core = cv2.morphologyEx(left, cv2.MORPH_OPEN, U.EL(r)); gap = int(max(6, 5*w)); _, l = cv2.connectedComponents(cv2.dilate(core, np.ones((gap, gap), np.uint8)))
+            for i in range(1, l.max()+1):
+                m = (l == i) & (core > 0)
+                if m.sum() >= .8*big and T._dt(m).max() < 2.5*top: y, x = np.where(m); found.append((int(x.min()), int(y.min()), int(x.max())+1, int(y.max())+1))
+            if left.sum() > 2*sum(i.sum() for i in inks): self.note(f'цвет звука {tuple(int(q) for q in c)} есть и в самом рисунке: нет ли пропущенных звуков, посмотри на общем виде внизу листа')      # рамки были бы шумом
+            else: out += found
+        return sorted(out, key=lambda b: -(b[2]-b[0])*(b[3]-b[1]))
+
     def _draw(self, im):
         used = {}
         for n, S_ in enumerate(self.S):
@@ -376,8 +409,8 @@ class Page:
             self.note(f"звук «{text}»: {kind} {w:.1f}px {why}, авторские: {''.join(text[i] for i in sorted(anch)) or '-'}{', зеркалом: '+''.join(t[0] for t in tot if t.endswith('*')) if any(t.endswith('*') for t in tot) else ''}" + (f" (кусков {len(C)}, букв в orig {len(orig)}: рисую все)" if orig and len(C) != len(orig) else ''))
             if max(small) < 5.2*w and any(c in 'ШЩЖЦЮФД' for c in text): self.note(f'  «{text}»: буквы плотные для такой толщины - проверь читаемость, иначе слово проще')
 
-    def sheet(self, im, path, cell=500, cols=3):
-        """Лист проверки: слева оригинал, справа результат."""
+    def sheet(self, im, path, lost=(), cell=500, cols=3):
+        """Лист проверки: слева оригинал, справа результат. Внизу вся страница: пропущенное видно только там."""
         T_ = []
         for b in self.view:
             H, W = im.shape[:2]; x0, y0, x1, y1 = max(0, int(b[0])), max(0, int(b[1])), min(W, int(b[2])), min(H, int(b[3])); k = min(cell/2/(x1-x0), 230/(y1-y0), 4.); z = lambda a: cv2.resize(a[y0:y1, x0:x1], (max(1, int((x1-x0)*k)), max(1, int((y1-y0)*k))), interpolation=cv2.INTER_CUBIC if k > 1 else cv2.INTER_AREA); T_.append(np.hstack([z(self.src), np.full((max(1, int((y1-y0)*k)), 4, 3), (220, 0, 0), np.uint8), z(im)]))
@@ -386,24 +419,28 @@ class Page:
             x = 0
             for a in r: out[y:y+a.shape[0], x:x+a.shape[1]] = a; x += cell+14
             y += max(a.shape[0] for a in r)+8
-        Image.fromarray(out).save(path)
+        a, b = self.src.copy(), im.copy(); t = max(2, a.shape[1]//400)
+        for q in lost: cv2.rectangle(b, q[:2], q[2:], (255, 0, 0), t)
+        w = (out.shape[1]-14)//2; f = min(1., w/a.shape[1], 1100/a.shape[0]); a, b = [cv2.resize(q, None, fx=f, fy=f, interpolation=cv2.INTER_AREA) for q in (a, b)]; big = np.full((a.shape[0], out.shape[1], 3), 60, np.uint8); big[:, :a.shape[1]] = a; big[:, a.shape[1]+14:a.shape[1]+14+b.shape[1]] = b
+        Image.fromarray(np.vstack([out, big])).save(path)
 
 def _zoomed(o, k):
     """Координаты и размеры бланка - из пикселей исходного файла в увеличенную страницу."""
     f = lambda v: tuple(f(q) for q in v) if isinstance(v, (tuple, list)) else v*k if isinstance(v, (int, float)) else v
-    return {a: (f(b) if a in ('at', 'area', 'limit', 'center', 'cap', 'width', 'boxes', 'grow', 'erase', 'wipe') else [(c, w*k) for c, w in b] if a == 'outline' and isinstance(b, list) else (b[0], b[1]*k) if a == 'outline' and b else b) for a, b in o.items()}
+    return {a: (f(b) if a in ('at', 'area', 'limit', 'center', 'cap', 'width', 'boxes', 'grow', 'erase', 'wipe', 'by') else [(c, w*k) for c, w in b] if a == 'outline' and isinstance(b, list) else (b[0], b[1]*k) if a == 'outline' and b else b) for a, b in o.items()}
 
-def run(src, text=(), sfx=(), out=None, sheet=True, noise=3, scale=None, lang=None, credit=None, label=True, why='', **page):
+def run(src, text=(), sfx=(), out=None, sheet=True, noise=3, scale=None, lang=None, credit=None, label=True, why='', fix=(), **page):
     """src - страница; text=[(реплика, точка в бабле[, {опции}])]; sfx=[dict(text, orig, at=точка | area=бокс/многоугольник, color)];
     noise - шумоподавление waifu2x 0..3 или None (не трогать); scale - 1 или 2, по умолчанию 2 только для мелких страниц;
     lang - язык перевода ('ru', 'en', 'pt-BR', 'zh-TW'...), по умолчанию определяется по буквам; credit - имя переводчика, если текст не от Claude;
     label=False, why='причина' - без видимой плашки: только по прямой просьбе пользователя и с причиной из SKILL.md. Без why плашка остаётся;
+    fix=[dict(area, do='keep'|'paint'|'inpaint'|'clone', why)] или функция f(P) - исключения: правка одного места после стирания, до букв, см. SKILL.md;
     page - общие настройки реплик: font, caps, cap, air, tol, wide, slant, outline, vertical.
     В тексте реплики: *жирный наклонный*, ~наклонный~, #жирный#, / - свой перенос."""
     out = out or os.path.splitext(os.path.basename(src))[0]; T.LANG = G.code(lang) if lang else G.detect([t[0] for t in text]+[o['text'] for o in sfx]); T.MISSED.clear(); P = Page(src, noise, scale); k = P.k
-    if k != 1: sfx = [_zoomed(o, k) for o in sfx]; text = [(t[0], (t[1][0]*k, t[1][1]*k), _zoomed(t[2] if len(t) > 2 else {}, k)) for t in text]; page = _zoomed(page, k)
+    if k != 1: sfx = [_zoomed(o, k) for o in sfx]; text = [(t[0], (t[1][0]*k, t[1][1]*k), _zoomed(t[2] if len(t) > 2 else {}, k)) for t in text]; page = _zoomed(page, k); fix = [q if callable(q) else _zoomed(q, k) for q in fix]
     if sfx: P.top = [(B.full, front(P.src, B)) for B in (balloon(P.src, t[1], (t[2] if len(t) > 2 else {}).get('tol', 26), (t[2] if len(t) > 2 else {}).get('limit')) for t in text)]
-    P.sounds(list(sfx)); P.texts(list(text), **page) if text else None; im = P.clean.copy(); P._set(im) if text else None; P._draw(im)
+    P.sounds(list(sfx)); P.texts(list(text), **page) if text else None; P.fixes(fix); im = P.clean.copy(); P._set(im) if text else None; P._draw(im)
     for (a, b), c in T.MISSED.items():
         if b != 'playpen-sans': P.note(f"в шрифте {a} нет «{''.join(sorted(c))}»: "+(f'взято из {b}' if b else 'буквы заменены на ?, выбери другой font'))
     off = label is False and len(str(why).strip()) >= 8
@@ -411,5 +448,7 @@ def run(src, text=(), sfx=(), out=None, sheet=True, noise=3, scale=None, lang=No
     if off: P.note(f'плашка убрана по просьбе пользователя ({why}); запись об ИИ в данных файла осталась')
     elif not label: P.note('плашка оставлена: для label=False нужна причина в why, см. раздел о плашке в SKILL.md')
     T.save(P.clean, f'{out}_clean.png', P.meta); T.save(im, f'{out}_{T.LANG}.png', M_.tag(P.meta, credit))
-    if sheet: P.sheet(im, f'{out}_check.png')
+    lost = P.missed(sfx) if sfx else []
+    if lost: P.note(f'НЕ ОБВЕДЕНО, похоже на звук ({len(lost)}): '+', '.join(str(tuple(int(round(q/k)) for q in b)) for b in lost[:12])+'. Красные рамки на общем виде: звук – добавить в sfx, рисунок – оставить')
+    if sheet: P.sheet(im, f'{out}_check.png', lost)
     print('\n'.join([f'язык: {T.LANG}']+P.log)); print(f'готово: {out}_clean.png, {out}_{T.LANG}.png, {out}_check.png'); return P, im

@@ -115,7 +115,7 @@ The typesetter returns three files (`xx` is the language code):
 
 - `_xx.png` – finished page;
 - `_clean.png` – page without text;
-- `_check.png` – every edited place next to the original.
+- `_check.png` – every edited place next to the original, plus the whole page.
 
 ## AI label
 
