@@ -8,7 +8,7 @@
 
 Claude 阅读页面并翻译，脚本擦除原文，<br>再按原作的字体风格把译文嵌入气泡。
 
-![同一格英文漫画的西班牙语、日语、阿拉伯语、俄语和韩语版本](docs/hero.jpg)
+![演示：页面、请求、擦除原文、嵌入译文](docs/demo.gif)
 
 ![代码：MIT](docs/badge-mit.svg) ![Claude Code：插件](docs/badge-code.svg) ![claude.ai：技能](docs/badge-ai.svg)
 
@@ -44,6 +44,8 @@ Claude 阅读页面并翻译，脚本擦除原文，<br>再按原作的字体风
 Claude 网页版和应用请看[压缩包安装](#claudeai)。
 
 ## 语言
+
+![同一格英文漫画的西班牙语、日语、阿拉伯语、俄语和韩语版本](docs/hero.jpg)
 
 ![相同画面的法语、德语、中文、印地语、泰语和乌克兰语版本](docs/languages.jpg)
 

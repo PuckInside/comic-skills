@@ -19,7 +19,7 @@ The translations were made by AI and not checked by native speakers. Every trans
 - The file comes from the [ollm/OpenComic](https://github.com/ollm/OpenComic) repository.
 - Changes: English sound effects erased and replaced with Russian, Spanish and Japanese ones, the background under them redrawn, the image recompressed as JPEG. This is an unofficial translation, neither checked nor endorsed by the author.
 
-The same terms apply to the pictures in `docs/`: `sounds.jpg` and `inpaint.jpg` come from Pepper&Carrot, the other JPEG files from bitwam.
+The same terms apply to the pictures in `docs/`: `sounds.jpg` and `inpaint.jpg` come from Pepper&Carrot, the other JPEG files from bitwam. `demo.gif` uses both.
 
 ## Reproduce
 

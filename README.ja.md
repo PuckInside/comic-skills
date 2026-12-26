@@ -8,7 +8,7 @@
 
 Claudeがページを読んで翻訳し、スクリプトが元の文字を消して、<br>原作の文字に合わせた書体で訳文をフキダシに入れます。
 
-![英語の1コマをスペイン語、日本語、アラビア語、ロシア語、韓国語にした例](docs/hero.jpg)
+![デモ：ページ、依頼、文字消し、写植](docs/demo.gif)
 
 ![コード：MIT](docs/badge-mit.svg) ![Claude Code：プラグイン](docs/badge-code.svg) ![claude.ai：スキル](docs/badge-ai.svg)
 
@@ -44,6 +44,8 @@ Claude Codeで順に実行します。
 Claudeのウェブ版とアプリは[ZIPでのインストール](#claudeai)をご覧ください。
 
 ## 対応言語
+
+![英語の1コマをスペイン語、日本語、アラビア語、ロシア語、韓国語にした例](docs/hero.jpg)
 
 ![同じコマのフランス語、ドイツ語、中国語、ヒンディー語、タイ語、ウクライナ語版](docs/languages.jpg)
 

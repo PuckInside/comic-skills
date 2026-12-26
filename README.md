@@ -8,7 +8,7 @@
 
 Claude reads the page and translates it. A script erases the original text<br>and letters the translation into the balloons, in the style of the original.
 
-![One English frame in Spanish, Japanese, Arabic, Russian and Korean](docs/hero.jpg)
+![Demo: a page, a request, the original erased, the translation lettered](docs/demo.gif)
 
 ![Code: MIT](docs/badge-mit.svg) ![Claude Code: plugin](docs/badge-code.svg) ![claude.ai: skill](docs/badge-ai.svg)
 
@@ -44,6 +44,8 @@ Then attach a page and write: “Translate this into Spanish and typeset it”.
 For the Claude website and app, see [zip installation](#claudeai).
 
 ## Languages
+
+![One English frame in Spanish, Japanese, Arabic, Russian and Korean](docs/hero.jpg)
 
 ![The same frames in French, German, Chinese, Hindi, Thai and Ukrainian](docs/languages.jpg)
 
