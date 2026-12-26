@@ -4,18 +4,18 @@
     "name": "comic-skills-ru"
   },
   "metadata": {
-    "description": "Перевод, клин и тайпсет комиксов на русском"
+    "description": "Translate, clean and typeset comics in any language with Claude"
   },
   "plugins": [
     {
-      "name": "comic-typeset-ru",
-      "source": "./plugins/comic-typeset-ru",
-      "description": "Клин и тайпсет комикса, манги или вебтуна на русском. Измеряет стиль оригинала (размер, толщина, наклон, цвет букв) и подгоняет под него реплики и рисованные звуки."
+      "name": "comic-typeset",
+      "source": "./plugins/comic-typeset",
+      "description": "Clean and letter comic, manga or webtoon pages in any language. Measures the original lettering (size, weight, slant, colour) and fits dialogue and drawn sound effects to it."
     },
     {
-      "name": "comic-translator-ru",
-      "source": "./plugins/comic-translator-ru",
-      "description": "Литературный перевод комиксов, манги и прозы с любого языка на русский: голос героев, сленг, акценты, шутки, звуки и глоссарий между сессиями."
+      "name": "comic-translator",
+      "source": "./plugins/comic-translator",
+      "description": "Literary translation of comics, manga and fiction from any language into any language: character voice, slang, accents, jokes, sound effects and a glossary that carries over between sessions."
     }
   ]
 }

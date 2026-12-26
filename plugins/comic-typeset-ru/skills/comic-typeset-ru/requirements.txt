@@ -1,9 +1,0 @@
-numpy
-scipy
-pillow
-opencv-python-headless
-fonttools
-brotli
-ncnn
-# Только для дорисовки рисунка под звуками. Ставится сам при первой надобности:
-# torch==2.8.0

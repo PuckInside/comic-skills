@@ -1,198 +1,234 @@
 <div align="center">
 
-# Перевод комиксов на русский с клином и тайпсетом
+**English** · [Русский](README.ru.md) · [简体中文](README.zh.md) · [日本語](README.ja.md)
 
-**Два скилла для Claude: присылаешь страницу комикса, манги или вебтуна на любом языке, получаешь её же на русском.**
+# Comic translation, cleaning and typesetting for Claude
 
-Claude читает страницу и переводит реплики, а скрипт стирает исходный текст<br>и вписывает русский в баблы – в стиле букв оригинала.
+**Two Claude skills: send a page of a comic, manga or webtoon, get the same page back in another language.**
 
-![Оригинал, клин и русская версия](docs/hero.jpg)
+Claude reads the page and translates it. A script erases the original text<br>and letters the translation into the balloons, in the style of the original.
 
-![Код: MIT](docs/badge-mit.svg) ![Claude Code: плагин](docs/badge-code.svg) ![claude.ai: скилл](docs/badge-ai.svg)
+![One English frame in Spanish, Japanese, Arabic, Russian and Korean](docs/hero.jpg)
 
-[Быстрый старт](#быстрый-старт) · [Примеры](#примеры) · [Что писать Claude](#что-писать-claude) · [Установка](#установка) · [Как это работает](#как-это-работает) · [Ограничения](#ограничения)
+![Code: MIT](docs/badge-mit.svg) ![Claude Code: plugin](docs/badge-code.svg) ![claude.ai: skill](docs/badge-ai.svg)
+
+[Quick start](#quick-start) · [Languages](#languages) · [Examples](#examples) · [What to ask](#what-to-ask) · [AI label](#ai-label) · [Installation](#installation) · [Limitations](#limitations)
 
 </div>
 
-| Скилл | Что делает |
+| Skill | What it does |
 |---|---|
-| **comic-translator-ru** | Переводит с любого языка, который знает Claude: английский, японский, корейский, китайский, французский и другие. Передаёт голос героев, сленг, мат, акценты, шутки, звуки. В конце даёт глоссарий, чтобы в следующем чате сохранить те же имена и стиль. |
-| **comic-typeset-ru** | Стирает исходный текст и ставит русский. Размер, толщину, наклон и цвет букв измеряет по оригиналу. Рисованные звуки перерисовывает. |
+| **comic-translator** | Translates between any languages Claude knows. Keeps character voices, slang, swearing, accents, jokes and sound effects. Ends with a glossary, so the next chat keeps the same names and style. |
+| **comic-typeset** | Erases the original text and letters the new one. Measures size, weight, slant and colour from the original. Redraws hand-drawn sound effects. |
 
-Скиллы работают вместе и по отдельности: можно взять только перевод или принести свой текст.
+They work together or separately: take only the translation, or bring your own text.
 
-## Быстрый старт
+## Quick start
 
-В Claude Code выполнить по очереди:
+In Claude Code, run one by one:
 
 ```text
 /plugin marketplace add PuckInside/comic-skills-ru
 ```
 
 ```text
-/plugin install comic-translator-ru@comic-skills-ru
+/plugin install comic-translator@comic-skills-ru
 ```
 
 ```text
-/plugin install comic-typeset-ru@comic-skills-ru
+/plugin install comic-typeset@comic-skills-ru
 ```
 
-Затем приложить страницу и написать: «Переведи и сделай тайп».
+Then attach a page and write: “Translate this into Spanish and typeset it”.
 
-Для сайта и приложения Claude – [установка архивом](#claudeai).
+For the Claude website and app, see [zip installation](#claudeai).
 
-## Примеры
+## Languages
 
-Все страницы ниже сделаны этими скиллами. Исходники и скрипты для повтора лежат в [`examples/`](examples).
+![The same frames in French, German, Chinese, Hindi, Thai and Ukrainian](docs/languages.jpg)
 
-### Реплики
+The page can be in any language Claude can read. The layout is [tested](tests/test_langs.py) for 22 output languages:
 
-Нужна одна точка внутри бабла. Скрипт сам находит его границы, стирает буквы, сохраняет контур и хвостик, подбирает кегль и переносы под форму.
+- **Latin:** English, Spanish, Portuguese, French, German, Italian, Polish, Czech, Turkish, Vietnamese
+- **Cyrillic and Greek:** Russian, Ukrainian, Greek
+- **East Asian:** Japanese, Simplified and Traditional Chinese, Korean
+- **Right to left:** Arabic, Persian, Hebrew
+- **South and Southeast Asian:** Hindi, Thai
 
-![Реплики до и после](docs/bubbles.jpg)
+Each one follows its own rules:
 
-### Сложные баблы
+- Japanese and Chinese break between words, never before a closing mark, and can be set in vertical columns.
+- Arabic, Persian and Hebrew run right to left, with letters joined and numbers in the right order.
+- In all-caps Latin lettering, the barred “I” is kept for the English pronoun only.
+- French gets its space before “!” and “?”, Turkish its dotted “İ”, Greek capitals lose their accents.
 
-Бабл бывает срезан рамкой, закрыт соседом или слит с ним без линии. Скрипт достраивает овал целиком и ставит текст в центр всего бабла, а не видимого куска. Слитые баблы делит: у каждой реплики свой центр.
+Other languages use the general rules. If the font lacks a letter, the script says so.
 
-![Срезанные, закрытые и слитые баблы](docs/hard.jpg)
+## Examples
 
-На [тесте](tests/test_center.py) из нарисованных баблов с известным центром средний промах – от 0,2 до 2,7 % размера бабла, в зависимости от вида.
+Every page below was made with these skills. Sources and scripts are in [`examples/`](examples).
 
-<sub>Комикс: [bitwam](https://github.com/TheLemmaLlama/bitwam-Back-in-this-world-as-myself), автор TheLemmaLlama, [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/deed.ru).</sub>
+### Dialogue
 
-### Звуки
+One point inside the balloon is enough. The script finds its edges, erases the letters, keeps the outline and tail, and picks the size and line breaks to fit the shape.
 
-«Gulp» → «ГЛЫК», «Splurp!» → «ТЬФУУ!», «sssplat» → «СССПЛЮХ». Цвет, место и направление строки взяты у оригинала.
+![Dialogue before and after](docs/bubbles.jpg)
 
-![Звуки до и после](docs/sounds.jpg)
+### Difficult balloons
 
-Под звуком, который стоит прямо на рисунке, нужно восстановить фон. Простой фон скрипт заливает сам, сложный дорисовывает нейросеть LaMa:
+A balloon may be cut by the frame, covered by another one, or merged with it with no line between. The script rebuilds the whole oval (orange) and centres the text in the full balloon, not in the visible piece.
 
-![Восстановление фона под звуком](docs/inpaint.jpg)
+![Cut, covered and merged balloons](docs/hard.jpg)
 
-<sub>Комикс: [Pepper&Carrot](https://www.peppercarrot.com), эпизод 2, автор David Revoy, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.ru). Изменено: звуки переведены, фон под ними дорисован. [Подробнее](examples/README.md).</sub>
+In a [test](tests/test_center.py) on drawn balloons with a known centre, the average miss is 0.2 to 2.7% of the balloon size, depending on the type.
 
-## Что писать Claude
+<sub>Comic: [bitwam](https://github.com/TheLemmaLlama/bitwam-Back-in-this-world-as-myself) by TheLemmaLlama, [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).</sub>
 
-Приложить страницу и попросить обычными словами:
+### Sound effects
 
-| Запрос | Результат |
+Colour, position and direction come from the original.
+
+![Sound effects before and after](docs/sounds.jpg)
+
+When a sound sits on the artwork, the background under it has to be restored. The script fills simple backgrounds itself and uses the LaMa neural network for complex ones:
+
+![Background restored under a sound effect](docs/inpaint.jpg)
+
+<sub>Comic: [Pepper&Carrot](https://www.peppercarrot.com), episode 2, by David Revoy, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changes: sounds translated, background under them redrawn. [Details](examples/README.md).</sub>
+
+## What to ask
+
+Attach a page and ask in plain words:
+
+| Request | Result |
 |---|---|
-| «Переведи и сделай тайп» | готовая русская страница |
-| «Переведи страницы» | только текст, с заметками и глоссарием |
-| «Переведи тщательно» | черновик, критика, чистовик |
-| «Сделай тайп, вот мой перевод: …» | твой текст слово в слово |
-| «Заклинь» | страница без текста |
-| «Убери шум» | только чистка картинки через waifu2x |
+| “Translate into French and typeset” | finished page |
+| “Translate these pages” | text only, with notes and a glossary |
+| “Translate carefully” | draft, critique, final version |
+| “Typeset this, here is my translation: …” | your text, word for word |
+| “Clean this page” | page without text |
+| “Remove the noise” | image clean-up only, with waifu2x |
 
-Тайпсет отдаёт три файла:
+The typesetter returns three files (`xx` is the language code):
 
-- `_ru.png` – готовая страница;
-- `_clean.png` – страница без текста;
-- `_check.png` – каждое место рядом с оригиналом.
+- `_xx.png` – finished page;
+- `_clean.png` – page without text;
+- `_check.png` – every edited place next to the original.
 
-## Установка
+## AI label
+
+Every finished page carries a small semi-transparent label, so readers can tell AI work from a human translator’s work.
+
+![The label in Spanish, Japanese and Russian](docs/label.jpg)
+
+- It goes to the calmest spot at the top or bottom edge, away from balloons and sounds.
+- It is written in the language of the page. The same note is stored in the file metadata.
+- If a person translated the text, tell Claude their name. The label then credits them for the translation and Claude only for the lettering.
+
+## Installation
 
 ### Claude Code
 
-Команды – в разделе [Быстрый старт](#быстрый-старт). Обновить до новой версии – в терминале:
+The commands are in [Quick start](#quick-start). To update, run in a terminal:
 
 ```bash
 claude plugin marketplace update comic-skills-ru
 ```
 
 ```bash
-claude plugin update comic-typeset-ru@comic-skills-ru
+claude plugin update comic-typeset@comic-skills-ru
 ```
 
 ```bash
-claude plugin update comic-translator-ru@comic-skills-ru
+claude plugin update comic-translator@comic-skills-ru
 ```
 
 ### claude.ai
 
-1. Скачать [comic-translator-ru.zip](https://github.com/PuckInside/comic-skills-ru/raw/main/dist/comic-translator-ru.zip) и [comic-typeset-ru.zip](https://github.com/PuckInside/comic-skills-ru/raw/main/dist/comic-typeset-ru.zip).
-2. Открыть **Customize → Skills → + → Create skill → Upload a skill** и загрузить каждый архив.
+1. Download [comic-translator.zip](https://github.com/PuckInside/comic-skills-ru/raw/main/dist/comic-translator.zip) and [comic-typeset.zip](https://github.com/PuckInside/comic-skills-ru/raw/main/dist/comic-typeset.zip).
+2. Open **Customize → Skills → + → Create skill → Upload a skill** and upload each archive.
 
-Нужно включённое выполнение кода (Code execution). Меню иногда меняется, актуальный путь – в [справке Claude](https://support.claude.com/en/articles/12512180-use-skills-in-claude).
+Code execution must be on. The menu changes from time to time; the current path is in [Claude Help](https://support.claude.com/en/articles/12512180-use-skills-in-claude).
 
-### Зависимости
+### Dependencies
 
-Нужны только тайпсету. Claude ставит их сам, вручную – так:
+Only the typesetter needs them. Claude installs them itself. To do it by hand:
 
 ```bash
-pip install -r plugins/comic-typeset-ru/skills/comic-typeset-ru/requirements.txt
+pip install -r plugins/comic-typeset/skills/comic-typeset/requirements.txt
 ```
 
-| Что | Когда скачивается |
+| What | When it is downloaded |
 |---|---|
-| NumPy, SciPy, Pillow, OpenCV, fontTools, Brotli, ncnn | один раз, с PyPI |
-| рукописный шрифт, модели waifu2x | ничего не качается, лежат в скилле |
-| другие шрифты | при выборе шрифта, из npm (нужен `npm`) |
-| PyTorch 2.8 и LaMa | при первом сложном фоне под звуком |
+| NumPy, SciPy, Pillow, OpenCV, fontTools, Brotli, ncnn, BudouX | once, from PyPI |
+| handwritten font for Latin and Cyrillic, waifu2x models | never, they ship with the skill |
+| fonts for other scripts and other styles | on first use, from npm (needs `npm`) |
+| rjieba, for Chinese word breaks | on the first Chinese page |
+| PyTorch 2.8 and LaMa | on the first complex background under a sound |
 
 <details>
-<summary><b>Без Claude, из Python</b></summary>
+<summary><b>Without Claude, from Python</b></summary>
 
 ```python
-import sys; sys.path.insert(0, 'plugins/comic-typeset-ru/skills/comic-typeset-ru/scripts')
+import sys; sys.path.insert(0, 'plugins/comic-typeset/skills/comic-typeset/scripts')
 from page import run
 
-run('page.jpg', out='01',
-    text=[('Эдвард, ты просил десять минут!', (520, 650)),
-          ('Дорогой дневник...', (660, 480), dict(font='caveat:600'))],
-    sfx=[dict(text='ТЫК!', orig='PICK!', style='brush',
+run('page.jpg', out='01', lang='es',
+    text=[('EDWARD, ¡PEDISTE DIEZ MINUTOS!', (520, 650)),
+          ('Querido diario...', (660, 480), dict(font='caveat:600'))],
+    sfx=[dict(text='¡TOC!', orig='PICK!', style='brush',
               area=(727, 372, 838, 441), color='white')])
 ```
 
-Реплике нужна любая точка внутри бабла, звуку – рамка вокруг букв и их цвет. Все параметры описаны в [SKILL.md](plugins/comic-typeset-ru/skills/comic-typeset-ru/SKILL.md).
+A line of dialogue needs any point inside its balloon. A sound needs a box around the letters and their colour. All parameters are described in [SKILL.md](plugins/comic-typeset/skills/comic-typeset/SKILL.md) (in Russian).
 
 </details>
 
-## Как это работает
+## How it works
 
 ```mermaid
 flowchart LR
-    A[Страница] --> B[Claude читает<br>и переводит]
-    B --> C[waifu2x<br>убирает шум]
-    C --> D[Стиль букв<br>измеряется]
-    D --> E[Клин баблов<br>и звуков]
-    E --> F[Русский текст<br>и звуки]
-    F --> G[Лист сравнения]
-    G -->|хуже оригинала| D
-    G -->|не хуже| H[Готово]
+    A[Page] --> B[Claude reads<br>and translates]
+    B --> C[waifu2x<br>removes noise]
+    C --> D[Lettering style<br>is measured]
+    D --> E[Balloons and sounds<br>are cleaned]
+    E --> F[New text<br>and sounds]
+    F --> G[Comparison sheet]
+    G -->|worse than the original| D
+    G -->|not worse| H[Done]
 ```
 
-Главное правило – **похоже на оригинал**. Если у художника звук вылезает за рамку или стоит криво, в русской версии он стоит так же.
+The main rule is **match the original**. If the artist’s sound effect breaks the frame or sits crooked, so does the translated one.
 
-## Ограничения
+## Limitations
 
-- Слитые баблы без контура между ними скрипт делит сам, если у каждого своя реплика. Если форма сильно неправильная, центр правится через `center`, границы – через `limit`.
-- В полупрозрачных баблах, нарисованных краской, исходный текст может стереться не до конца.
-- Мелкие надписи в рисунке (доски, вывески) сами не переводятся: Claude нужно попросить.
-- У японских, корейских и китайских страниц размер русских букв не измеряется сам: Claude задаёт его по высоте иероглифов. Все примеры выше – с английского.
-- Дорисованный фон – догадка нейросети, а не рисунок автора.
-- Результат стоит просмотреть глазами до публикации.
+- Merged balloons with no line between them are split automatically if each has its own line of dialogue. For very irregular shapes, set the centre with `center` and the edges with `limit`.
+- In semi-transparent painted balloons, the original text may not be erased completely.
+- Small text in the artwork (boards, signs) is translated only if you ask.
+- On Japanese, Korean and Chinese originals, the letter size is not measured: Claude sets it from the height of the characters. All examples above start from English.
+- Drawn sound styles exist for Latin and Cyrillic. Other scripts use a font with a similar brush.
+- Restored background is the network’s guess, not the artist’s drawing.
+- The translations in the examples were made by AI and not checked by native speakers.
+- Check the result by eye before publishing.
 
-## Чужие комиксы и права
+## Rights to other people’s comics
 
-Перевод – производная работа. Можно ли его выкладывать, решает лицензия комикса:
+A translation is a derivative work. The comic’s licence decides whether you may publish it:
 
-| Лицензия | Публиковать перевод |
+| Licence | Publishing a translation |
 |---|---|
-| CC0, общественное достояние | да |
-| CC BY | да, указав автора, лицензию и изменения |
-| CC BY-SA | да, под той же или совместимой лицензией |
-| CC BY-NC | да, но без коммерции |
-| с пометкой ND | только с разрешения автора |
-| обычный копирайт | только с разрешения правообладателя |
+| CC0, public domain | yes |
+| CC BY | yes, with author, licence and changes named |
+| CC BY-SA | yes, under the same or a compatible licence |
+| CC BY-NC | yes, non-commercially |
+| any ND licence | only with the author’s permission |
+| ordinary copyright | only with the rights holder’s permission |
 
-## Лицензии
+## Licences
 
-Код и тексты скиллов – [MIT](LICENSE). Остальное под своими лицензиями:
+The code and skill texts are under [MIT](LICENSE). Everything else has its own licence:
 
-- шрифт [Shantell Sans](https://github.com/arrowtype/shantell-sans) – [SIL OFL 1.1](plugins/comic-typeset-ru/skills/comic-typeset-ru/assets/LICENSE-shantell-sans.txt);
-- модели waifu2x – [MIT](plugins/comic-typeset-ru/skills/comic-typeset-ru/assets/waifu2x/LICENSE.txt);
-- LaMa – Apache 2.0, в репозиторий не входит, скачивается при необходимости;
-- картинки в `examples/` и `docs/` – [CC0 и CC BY 4.0](examples/README.md).
+- the [Shantell Sans](https://github.com/arrowtype/shantell-sans) font – [SIL OFL 1.1](plugins/comic-typeset/skills/comic-typeset/assets/LICENSE-shantell-sans.txt), partly [modified](plugins/comic-typeset/skills/comic-typeset/assets/FONTS.md);
+- waifu2x models – [MIT](plugins/comic-typeset/skills/comic-typeset/assets/waifu2x/LICENSE.txt);
+- LaMa – Apache 2.0, not included, downloaded when needed;
+- images in `examples/` and `docs/` – [CC0 and CC BY 4.0](examples/README.md).

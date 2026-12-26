@@ -1,7 +1,7 @@
-"""Примеры из README: python examples/bitwam/make.py"""
+"""README examples. Everything: python examples/bitwam/make.py; one language: python examples/bitwam/make.py ja"""
 import os, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.join(HERE, '../../plugins/comic-typeset-ru/skills/comic-typeset-ru/scripts'))
+sys.path.insert(0, os.path.join(HERE, '../../plugins/comic-typeset/skills/comic-typeset/scripts'))
 from page import run
 
 OUT = os.path.join(HERE, 'out'); os.makedirs(OUT, exist_ok=True)
@@ -19,5 +19,28 @@ PAGES = {
     'ai': [('С ВАМИ САКУ, И МЫ СНОВА ИГРАЕМ В «УЛИЦУ», А ТОЧНЕЕ, ПРОХОДИМ ЕЁ ЗА БОМЖА!', (460, 320))],
     'al': [('ЭМ, ПРИВЕТ! ТЫ К НАМ НА НАСТОЛКИ?', (590, 390))],
 }
-for name, text in PAGES.items():
-    run(os.path.join(HERE, f'{name}_original.png'), out=os.path.join(OUT, name), text=text)
+AM = ((870, 225), (1000, 550), (1106, 1290))
+LANGS = {                                                                        # one frame, eight languages
+    'es': ['RARO.', '...¿ESTO... ...ESTÁ BIEN?', 'SÍ, SIN PROBLEMA, QUÉ BUENO QUE ESTÉS AQUÍ. SIÉNTATE.'],
+    'fr': ['LOUCHE.', '...ÇA... ...VOUS VA ?', 'OUAIS, PAS DE SOUCI, ÇA FAIT PLAISIR DE T\'AVOIR. ASSIEDS-TOI.'],
+    'de': ['SUS.', '...IST DAS... ...OKAY?', 'JO, KEIN DING, SCHÖN, DASS DU DA BIST. SETZ DICH.'],
+    'zh': ['可疑。', '……这样……可以吗？', '当然没问题，你能来真好。快坐吧。'],
+    'ja': ['怪しい', '……それって……いいの？', 'うん、全然いいよ！来てくれてうれしいな！さ、座って！'],
+    'ko': ['수상해.', '...그래도... ...괜찮아?', '그럼, 문제없지. 와 줘서 반가워. 앉아.'],
+    'ar': ['مريب.', '...هل هذا... ...مناسب؟', 'أجل، لا مشكلة، سعداء بوجودك معنا. المقعد لك.'],
+}
+SHORT = {                                                                        # scripts with their own layout rules
+    'ja': ('あの、こんにちは！テーブルゲームしに来たの？', dict(vertical=True)),
+    'hi': ('अरे, नमस्ते! बोर्ड गेम खेलने आए हो?', {}),
+    'th': ('เอ่อ สวัสดี! มาเล่นบอร์ดเกมเหรอ?', {}),
+    'uk': ('ЕМ, ПРИВІТ! ТИ НА НАСТІЛКИ?', {}),
+}
+page = lambda n: os.path.join(HERE, f'{n}_original.png')
+if __name__ == '__main__':
+    pick = sys.argv[1:]
+    for name, text in PAGES.items():
+        if not pick or name in pick or 'ru' in pick: run(page(name), out=os.path.join(OUT, name), text=text, lang='ru')
+    for lang, lines in LANGS.items():
+        if not pick or lang in pick: run(page('am'), out=os.path.join(OUT, 'am'), text=list(zip(lines, AM)), lang=lang)
+    for lang, (line, more) in SHORT.items():
+        if not pick or lang in pick: run(page('al'), out=os.path.join(OUT, 'al'), text=[(line, (590, 390))], lang=lang, **more)
