@@ -16,6 +16,15 @@ class Bubble:
 
 # ---------- поиск ----------
 def _bg(im, seed):
+    """Фон под точкой. Точка на жирной букве даёт цвет буквы: тогда берём самый заметный другой цвет вокруг."""
+    bg, sd = _near(im, seed); H, W = im.shape[:2]; x, y = sd; R = 70; w = np.s_[max(0, y-R):y+R+1, max(0, x-R):x+R+1]; r = im[w].astype(int); lab = lambda c: cv2.connectedComponents((np.abs(r-c).max(2) <= 14).astype(np.uint8), connectivity=4)[1]; l = lab(bg); me = l == l[y-w[0].start, x-w[1].start]
+    if me.sum() > 1500 or not me.any(): return bg, sd
+    o = r[np.abs(r-bg).max(2) > 60]
+    if len(o) < 4*me.sum(): return bg, sd
+    u, n = np.unique(o//10, axis=0, return_counts=True); c = np.median(o[(o//10 == u[n.argmax()]).all(1)], 0); l = lab(c); k = np.bincount(l.ravel()); k[0] = 0; a, b = np.where(l == k.argmax()); d = (a+w[0].start-y)**2+(b+w[1].start-x)**2; j = d.argmin()
+    return (c, (int(b[j]+w[1].start), int(a[j]+w[0].start))) if k.max() > 4*me.sum() and k.max() > 1500 and d[j] < 30**2 else (bg, sd)
+
+def _near(im, seed):
     """Цвет фона и ближайшая к точке точка фона (сама точка может стоять на букве)."""
     H, W = im.shape[:2]; x, y = (int(np.clip(v, 0, n-1)) for v, n in zip(seed, (W, H)))
     for R in (14, 22, 34):
@@ -48,7 +57,7 @@ def _letters(im, bg, seed, reg):
         for i in ok:
             if i in got: continue
             B = s[i]; gx = max(A[0]-B[0]-B[2], B[0]-A[0]-A[2]); gy = max(A[1]-B[1]-B[3], B[1]-A[1]-A[3])
-            if gx < 1.5*hh and gy < 1.25*hh and s[i, 3] < 3.2*hh and (gx < .3*hh or gy < .1*hh or gx < hh and gy < .9*hh): got.add(i); q.append(i)
+            if gx < (2.1 if gy < -.6*min(A[3], B[3]) else 1.5)*hh and gy < 1.25*hh and s[i, 3] < 3.2*hh and (gx < .3*hh or gy < .1*hh or gx < hh and gy < .9*hh): got.add(i); q.append(i)
         hh = float(np.clip(np.median([s[i, 3] for i in got]), 7, 60))
     return sorted(got), s, l
 
@@ -58,14 +67,23 @@ def _core(reg, c, k=.42):
     if r < 5: return reg
     rad = int(np.clip(k*r, 4, 26)); o = cv2.morphologyEx(np.pad(reg, rad+1).astype(np.uint8), cv2.MORPH_OPEN, EL(rad))[rad+1:-rad-1, rad+1:-rad-1]; _, l = cv2.connectedComponents(o); y, x = np.where(o > 0); j = ((x-c[0])**2+(y-c[1])**2).argmin(); return l == l[y[j], x[j]]
 
+def _neck(d, p, q):
+    """Самое узкое место на самом просторном пути между точками p и q (половина ширины)."""
+    lo, hi = 0., float(min(d[p], d[q]))
+    for _ in range(9):
+        t = (lo+hi)/2; _, l = cv2.connectedComponents((d >= t).astype(np.uint8)); lo, hi = (t, hi) if l[p] and l[p] == l[q] else (lo, t)
+    return lo
+
 def _lobe(m, c):
-    """Слипшиеся баблы: оставить тот, где текст; резать по перешейку."""
-    d = T._dt(m); pk = (d == cv2.dilate(d, np.ones((25, 25), np.uint8))) & (d > max(12, .45*d.max())); n, _, _, ct = cv2.connectedComponentsWithStats(pk.astype(np.uint8)); P = [(x, y, d[int(y), int(x)]) for x, y in ct[1:]]
+    """Слипшиеся баблы: оставить тот, где точка c; резать по перешейку. Перешеек - место, которое нельзя обойти: вытянутый или надкусанный бабл не делится."""
+    f = max(1., np.sqrt(m.sum()/40000)); k = cv2.resize(m.astype(np.uint8), None, fx=1/f, fy=1/f, interpolation=cv2.INTER_NEAREST) > 0 if f > 1 else m; d = T._dt(k); pk = (d == cv2.dilate(d, np.ones((25, 25), np.uint8))) & (d > max(12/f, .4*d.max())); n, _, _, ct = cv2.connectedComponentsWithStats(pk.astype(np.uint8)); ys, xs = np.where(pk); P = []
+    for x, y in ct[1:]: j = ((xs-x)**2+(ys-y)**2).argmin(); P.append((int(xs[j]), int(ys[j]), float(d[ys[j], xs[j]])))
     if len(P) < 2: return m, None
-    P.sort(key=lambda q: np.hypot(q[0]-c[0], q[1]-c[1])-.5*q[2]); x0, y0, r0 = P[0]; Y, X = np.mgrid[:m.shape[0], :m.shape[1]]; o = m.copy(); t = np.linspace(0, 1, 60)
+    P.sort(key=lambda q: np.hypot(q[0]-c[0]/f, q[1]-c[1]/f)-.5*q[2]); x0, y0, r0 = P[0]; Y, X = np.mgrid[:m.shape[0], :m.shape[1]]/np.float64(f); o = m.copy()
     for x, y, r in P[1:]:
-        if d[(y0+(y-y0)*t).astype(int), (x0+(x-x0)*t).astype(int)].min() < .74*min(r0, r): o &= (X-x0)**2+(Y-y0)**2-r0**2 <= (X-x)**2+(Y-y)**2-r**2
-    return (o, np.array([x0, y0])) if m.sum() > o.sum() > .15*m.sum() else (m, None)
+        if _neck(d, (y0, x0), (y, x)) < .74*min(r0, r): o &= (X-x0)**2+(Y-y0)**2-r0**2 <= (X-x)**2+(Y-y)**2-r**2
+    if not m.sum() > o.sum() > .15*m.sum(): return m, None
+    _, l = cv2.connectedComponents(o.astype(np.uint8)); q = l[min(m.shape[0]-1, int(y0*f)), min(m.shape[1]-1, int(x0*f))]; return (l == q if q else o), np.array([x0*f, y0*f])
 
 def _rows(ink):
     """Высота букв: медиана по кускам надписи."""
@@ -77,7 +95,7 @@ def find(im, seed, tol=26, limit=None):
     f = min(im.shape[:2])/1000; f = f if f >= 1.3 else 1.; err = None
     try: B = _at(im, seed, tol, limit, f); h = _rows(B.ink)/f
     except (ValueError, IndexError, np.linalg.LinAlgError) as e: B, h, err = None, 0., e
-    if B is not None and h <= 34: return B
+    if B is not None and B.box and h <= 34: return B
     try: Q = _at(im, seed, tol, limit, f*(h/23 if h else 1.9))
     except (ValueError, IndexError, np.linalg.LinAlgError): Q = None
     if Q is not None and Q.box: return Q
@@ -88,12 +106,13 @@ def _at(im, seed, tol, limit, f):
     """Поиск на копии, уменьшенной в f раз; результат - в координатах страницы."""
     if f == 1: return _find(im, seed, tol, limit)
     H, W = im.shape[:2]; B = _find(cv2.resize(im, (round(W/f), round(H/f)), interpolation=cv2.INTER_AREA), (seed[0]/f, seed[1]/f), tol, limit and tuple(v/f for v in limit)); up = lambda m: cv2.resize(m.astype(np.float32), (W, H), interpolation=cv2.INTER_LINEAR) > .5
-    near = cv2.dilate(B.ink.astype(np.uint8), np.ones((3, 3), np.uint8)); near = cv2.resize(near, (W, H), interpolation=cv2.INTER_NEAREST) > 0; B.ink = near & (np.abs(im.astype(np.int16)-B.bg.astype(np.int16)).max(2) > 45); B.mask, B.full, B.wall = up(B.mask), up(B.full) | B.ink, up(B.wall); B.center = tuple(v*f for v in B.center); B.box = B.box and tuple(int(v*f) for v in B.box); B.seed = tuple(int(v*f) for v in B.seed); return B
+    near = cv2.dilate(B.ink.astype(np.uint8), np.ones((3, 3), np.uint8)); near = cv2.resize(near, (W, H), interpolation=cv2.INTER_NEAREST) > 0; B.ink = near & (np.abs(im.astype(np.int16)-B.bg.astype(np.int16)).max(2) > 45); B.mask, B.full, B.wall = up(B.mask), up(B.full) | B.ink, up(B.wall); B.center = tuple(v*f for v in B.center); B.oval = None if B.oval is None else np.r_[B.oval[:4]*f, B.oval[4]]; B.box = B.box and tuple(int(v*f) for v in B.box); B.seed = tuple(int(v*f) for v in B.seed); return B
 
 def _find(im, seed, tol=26, limit=None):
     H, W = im.shape[:2]; bg, sd = _bg(im, seed); D = np.abs(im.astype(np.int16)-bg.astype(np.int16)).max(2).astype(np.uint8)
     # точка внутри «О» или «А» не должна поймать дырку буквы: берём ту область фона, которой вокруг больше
     n, l = cv2.connectedComponents((D <= 14).astype(np.uint8), connectivity=4); w = np.s_[max(0, sd[1]-26):sd[1]+27, max(0, sd[0]-26):sd[0]+27]; v = np.bincount(l[w].ravel(), minlength=n); v[0] = 0
+    big = np.bincount(l.ravel(), minlength=n); me = big[l[sd[1], sd[0]]]; v[big < 6*me] = 0 if me < 3000 and (big[v > 0] >= 6*me).any() else v[big < 6*me]
     if v.max() > 1.5*v[l[sd[1], sd[0]]]: a, b = np.where(l[w] == v.argmax()); a, b = a+w[0].start, b+w[1].start; j = ((a-sd[1])**2+(b-sd[0])**2).argmin(); sd = (int(b[j]), int(a[j]))
     def flood(t):
         n, l = cv2.connectedComponents((D <= t).astype(np.uint8), connectivity=4); return l == l[sd[1], sd[0]] if D[sd[1], sd[0]] <= t else np.zeros((H, W), bool)
@@ -108,9 +127,10 @@ def _find(im, seed, tol=26, limit=None):
     else:
         ink = np.isin(l, got); b = s[got]; box = (int(b[:, 0].min()), int(b[:, 1].min()), int((b[:, 0]+b[:, 2]).max()), int((b[:, 1]+b[:, 3]).max())); tc = np.array([(box[0]+box[2])/2, (box[1]+box[3])/2])
     full = reg.copy()
-    for i in got: full[s[i, 1]:s[i, 1]+s[i, 3], s[i, 0]:s[i, 0]+s[i, 2]] = True      # буквы и дырки в них - тоже бабл
+    for i in got:                                                                 # буквы, дырки в них и серая кайма вокруг - тоже бабл
+        full[s[i, 1]:s[i, 1]+s[i, 3], s[i, 0]:s[i, 0]+s[i, 2]] = True; q = np.s_[max(0, s[i, 1]-2):s[i, 1]+s[i, 3]+2, max(0, s[i, 0]-2):s[i, 0]+s[i, 2]+2]; full[q] |= D[q] <= 45
     # мелкие точки и просветы внутри
-    inv = ~full; n, q, st, _ = cv2.connectedComponentsWithStats(inv.astype(np.uint8), connectivity=4); full |= np.isin(q, [i for i in range(1, n) if st[i, 4] < 60 and st[i, 0] > 0 and st[i, 1] > 0])
+    inv = ~full; n, q, st, _ = cv2.connectedComponentsWithStats(inv.astype(np.uint8), connectivity=4); lh = np.median(s[got, 3]) if got else 0; full |= np.isin(q, [i for i in range(1, n) if st[i, 0] > 0 and st[i, 1] > 0 and st[i, 0]+st[i, 2] < W and st[i, 1]+st[i, 3] < H and (st[i, 4] < 60 or st[i, 3] < 2.2*lh and st[i, 2] < 9*lh)])      # и буквы, до которых не дотянулась группа
     edge = False
     if box: a, b, c, d = box; fr = np.r_[full[max(0, b-4), a:c], full[min(H-1, d+3), a:c], full[b:d, max(0, a-4)], full[b:d, min(W-1, c+3)]]; edge = fr.mean() < .72      # буквы выходят за ровную область: возможно, градиент
     ref = box or (sd[0]-20, sd[1]-10, sd[0]+20, sd[1]+10); core = _core(full, tc); y, x = np.where(core); bx = (x.min(), y.min(), x.max()+1, y.max()+1)
@@ -120,61 +140,140 @@ def _find(im, seed, tol=26, limit=None):
         zone = np.zeros((H, W), bool); zone[max(0, int(box[1]-.35*hh)):int(box[3]+.35*hh), max(0, int(box[0]-hh)):int(box[2]+1.2*hh)] = True; m_, q_, s_, _ = cv2.connectedComponentsWithStats((d & k & zone).astype(np.uint8), connectivity=8); ink |= np.isin(q_, [i for i in range(1, m_) if s_[i, 3] < 1.5*hh and s_[i, 2] < 1.2*hh and s_[i, 4] > 5])
         ins = cv2.erode(core.astype(np.uint8), np.ones((5, 5), np.uint8)) > 0; out_ = np.unique(q[small & ~ins]); ink |= small & ~np.isin(q, out_)
     # --- срезан ли бабл
-    tw, th = ref[2]-ref[0], ref[3]-ref[1]; leak = bx[0] == 0 or bx[1] == 0 or bx[2] == W or bx[3] == H or core.mean() > .12 or core.sum() > 14*max(1, tw*th)+16000; rect = False; cut = False; center = None; wall = np.zeros((H, W), bool)
+    tw, th = ref[2]-ref[0], ref[3]-ref[1]; peak = None
+    def shape(m):
+        y, x = np.where(m); b = (x.min(), y.min(), x.max()+1, y.max()+1); return b, m.sum() > .86*cv2.contourArea(cv2.convexHull(np.c_[x, y].astype(np.int32))), [b[0] == 0, b[1] == 0, b[2] == W, b[3] == H]
+    huge = core.sum() > 14*max(1, tw*th)+16000; bx, solid, side = shape(core)
+    if not huge and sum(side) < 3:                                                # слитные баблы без линии между ними: каждый со своей точкой
+        c2, pk = _lobe(core, sd if not solid else tc)
+        if pk is not None and (shape(c2)[1] or solid):
+            core, peak = c2, pk; bx, solid, side = shape(core); q = ink & core
+            if q.any() and q.sum() < .9*ink.sum(): yy, xx = np.where(q); tc = np.array([(xx.min()+xx.max())/2, (yy.min()+yy.max())/2]); ref = (int(xx.min()), int(yy.min()), int(xx.max())+1, int(yy.max())+1)
+    parts = _twins(core, full, sd, ink) if peak is None and not huge and sum(side) < 3 else None
+    if parts is not None:
+        core, parts = parts; bx, solid, side = shape(core); solid = True; q = ink & core
+        if q.any(): yy, xx = np.where(q); tc = np.array([(xx.min()+xx.max())/2, (yy.min()+yy.max())/2]); ref = (int(xx.min()), int(yy.min()), int(xx.max())+1, int(yy.max())+1)
+    leak = huge or not solid and (any(side) or core.mean() > .12) or sum(side) > 2; rect = False; cut = False; center = oval = None; wall = np.zeros((H, W), bool)      # крупный бабл на весь кадр и бабл, срезанный краем картинки, - не протечка: форма у них цельная
     if not leak:
-        core, peak = _lobe(core, tc); y, x = np.where(core); bx = (x.min(), y.min(), x.max()+1, y.max()+1)
-        area = core.sum()/((bx[2]-bx[0])*(bx[3]-bx[1])); rect = area > .93; side = [] if rect else _flat(im, core, bx)
-        if side: cut = True; e = _oval(core | full, tc, ref, skip=side); center = e[:2]*.4+tc*.6 if e is not None else tc
+        area = core.sum()/((bx[2]-bx[0])*(bx[3]-bx[1])); rect = area > .93; e = None if rect else _whole(full, core, tc, ref) if parts is None else parts
+        if e is not None: cut = True; oval = e; q = np.array(bx, float); center = np.clip(e[:2], q[:2]+.32*(q[2:]-q[:2]), q[2:]-.32*(q[2:]-q[:2]))      # спрятано больше половины - центр остаётся в видимой части
     elif limit is None:
-        cut = True; core, center, wall = _open_bubble(im, full, tc, ref)
+        cut = True; core, oval, wall = _open_bubble(im, full, tc, ref); center = oval[:2]
     if center is None: center = _middle(core)
     if not leak and not cut and peak is not None: center = .3*center+.7*peak           # у слипшегося бабла середина - самое просторное место своей половины
-    return Bubble(mask=core, full=full, center=tuple(map(float, center)), ink=ink, bg=bg, cut=cut, leak=leak, box=box, rect=rect, wall=wall, seed=sd, edge=edge)
+    return Bubble(mask=core, full=full, center=tuple(map(float, center)), ink=ink, bg=bg, cut=cut, leak=leak, box=box, rect=rect, wall=wall, seed=sd, edge=edge, oval=oval)
+
+def _halves(z, V, i):
+    """Какие точки z - у овала i: граница двух слитых овалов - прямая через точки, где они пересекаются."""
+    D = np.array([_super(z, v) for v in V]); own = np.ones(len(z), bool); cx, cy, a, b, p = V[i]; t = np.linspace(0, 2*np.pi, 721); c, s = np.cos(t), np.sin(t)
+    ring = np.c_[cx+a*np.sign(c)*np.abs(c)**(2/p), cy+b*np.sign(s)*np.abs(s)**(2/p)]
+    for j, v in enumerate(V):
+        if j == i: continue
+        f = _super(ring, v) < 1; k = np.where(f[1:] != f[:-1])[0]
+        if len(k) == 2:
+            A, B = ring[k]; n = np.array([-(B-A)[1], (B-A)[0]]); own &= (z-A)@n*np.sign((V[i][:2]-A)@n) > 0
+        else: own &= D[i] <= D[j]
+    return own
+
+def _twins(core, full, sd, ink):
+    """Слитные баблы без перешейка: на стыке двух овалов контур ломается острым углом внутрь. Делим контур по углам, у каждого куска свой овал.
+    -> тело и овал того, где точка sd, или None."""
+    C = max(cv2.findContours(np.pad(core, 1).astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)[0], key=len)[:, 0]-1; N = len(C); C = C.astype(np.int32); h = np.sort(cv2.convexHull(C, returnPoints=False).ravel())[::-1]; w = C.max(0)-C.min(0)+1.; P = C.astype(float); H, W = core.shape
+    if N < 80 or len(h) < 4: return None
+    try: F = cv2.convexityDefects(C.reshape(-1, 1, 2), np.ascontiguousarray(h).reshape(-1, 1).astype(np.int32)).reshape(-1, 4)
+    except (cv2.error, AttributeError): return None
+    m = max(5, int(.025*N)); cusp = []; hid = np.zeros(N, bool)
+    for a, b, f, dp in F:
+        if dp/256 < .1*w.min(): continue
+        u, v = P[(f-m) % N]-P[f], P[(f+m) % N]-P[f]
+        if u@v/max(1e-6, np.hypot(*u)*np.hypot(*v)) > -.87: cusp.append(int(f))      # угол острее 150 градусов
+    if not cusp: return None
+    E = np.sort(h)
+    for a, b in zip(E, np.roll(E, -1)):                                          # прямые срезы - не контур
+        n = np.hypot(*(P[b]-P[a])); j = np.arange(a, b+1 if b > a else b+N+1) % N
+        if n > .3*w.min() and np.abs((P[j]-P[a])@np.array([-(P[b]-P[a])[1], (P[b]-P[a])[0]])/n).max() < 2+.006*w.min(): hid[j] = True
+    q = np.sort(cusp); brk = np.zeros(N, bool); brk[q] = True; real = ~hid & (T._dt(full)[np.clip(C[:, 1], 0, H-1), np.clip(C[:, 0], 0, W-1)] < 2.6); seg = np.zeros(N, int); k = 1; st = int(q[0])
+    for t in range(N):                                                            # куски контура между углами и срезами
+        i = (st+t) % N
+        if brk[i] or hid[i] and not hid[i-1]: k += 1
+        seg[i] = 0 if hid[i] else k
+    S = [P[(seg == i) & real] for i in np.unique(seg) if i and ((seg == i) & real).sum() > .1*N]
+    if len(S) < 2: return None
+    V = []
+    for g in S:
+        a, b = g.min(0), g.max(0); V.append(_solve(g, P[:0], P[:0], (a+b)/2, np.array([*(a+b)/2, *np.maximum((b-a)/2, .25*w)]), .5))
+    y, x = np.where(ink & core); q = np.c_[x, y][::max(1, len(x)//400)].astype(float); D = np.array([_super(q, v) for v in V]).argmin(0) if len(q) else np.zeros(0, int)      # буквы принадлежат ближайшему овалу и лежат внутри него
+    V = [_solve(g, q[D == j], P[:0], v[:2], v, .5) if (D == j).sum() > 3 else v for j, (g, v) in enumerate(zip(S, V))]
+    r = [_super(np.array([sd], float), v)[0] for v in V]; i = int(np.argmin(r)); Y, X = np.where(core); z = np.c_[X, Y].astype(float); g = P[hid]
+    if len(g):                                                                    # срез панели тоже внутри овала: каждому - свой участок среза, кроме спорного у стыка
+        V0 = V
+        for _ in range(3):
+            d = np.array([_super(g, v) for v in V]); n = []
+            for j, v in enumerate(V0):
+                k = _halves(g, V, j) & (np.delete(d, j, 0).min(0)-d[j] > .3); u = v
+                if k.any():
+                    u = _solve(S[j], np.r_[q[D == j], g[k][::max(1, int(k.sum())//60)]], P[:0], v[:2], v, .5)
+                    if np.percentile(np.abs(_super(S[j], u)-1), 80) > .08: u = v
+                n.append(u)
+            V = n
+    o = np.zeros_like(core); o[Y, X] = _halves(z, V, i)
+    if r[i] > 1.02 or not .15 < o.sum()/core.sum() < .85 or np.percentile(np.abs(_super(S[i], V[i])-1), 80) > .08: return None
+    o = _core(o, sd, .2); return o, V[i]
 
 def _middle(m):
     """Середина целого бабла: центр тяжести тела, чуть притянутый к самому просторному месту."""
     d = T._dt(m); y, x = np.where(m); w = d[y, x]; a = np.array([x.mean(), y.mean()]); b = np.array([(x*w).sum(), (y*w).sum()])/w.sum(); return (a+b)/2
 
 # ---------- бабл у края панели ----------
-def _flat(im, m, bx):
-    """Прямые срезы: сторона бокса, вдоль которой контур идёт по линии, продолжающейся ЗА баблом (край панели)."""
-    H, W = m.shape; g = cv2.cvtColor(im, cv2.COLOR_RGB2GRAY).astype(int); out = []; x0, y0, x1, y1 = bx
-    for sd in 'lrtb':
-        if sd in 'lr': e = np.array([(np.where(m[y])[0][0] if sd == 'l' else np.where(m[y])[0][-1]) if m[y, x0:x1].any() else -1 for y in range(y0, y1)]); t = np.arange(y0, y1)
-        else: e = np.array([(np.where(m[y0:y1, x])[0][0]+y0 if sd == 't' else np.where(m[y0:y1, x])[0][-1]+y0) if m[y0:y1, x].any() else -1 for x in range(x0, x1)]); t = np.arange(x0, x1)
-        ext = e.min() if sd in 'lt' else e.max(); L = len(t); near = np.abs(e-ext) <= max(3, .02*L)
-        if near.sum() < .38*L: continue
-        k, b = np.polyfit(t[near], e[near], 1)
-        if abs(k) > .25: continue
-        on = np.abs(e-(k*t+b)) <= 1.6
-        if on.sum() < .42*L: continue
-        lo, hi = t[on].min(), t[on].max(); r = []                               # продолжение линии по обе стороны
-        for rng in (range(lo-34, lo-8), range(hi+9, hi+35)):
-            v = []
-            for q in rng:
-                p = int(round(k*q+b)); i = [(q, p+j) if sd in 'lr' else (p+j, q) for j in range(-6, 7)]; i = [(a, c) for a, c in i if 0 <= a < H and 0 <= c < W]
-                if len(i) > 8: z = np.array([g[a, c] for a, c in i]); v.append(np.abs(np.diff(z)).max() > 40)
-            r.append(np.mean(v) if len(v) > 8 else 0)
-        if max(r) > .7: out.append((sd, k, b))
-    return out
+def _super(q, v):
+    """Радиус точек q относительно овала v = (cx, cy, a, b, p): 1 - на контуре, меньше - внутри."""
+    return (np.abs((q[:, 0]-v[0])/v[2])**v[4]+np.abs((q[:, 1]-v[1])/v[3])**v[4])**(1/v[4])
+
+def _solve(P, I, O, tc, s0, loose=.3):
+    """Целый овал по видимой части контура. P - точки контура; I - точки среза, они внутри овала; O - рисунок, он снаружи.
+    Место английского текста - слабая подсказка: она решает, только если контура видно мало."""
+    m = max(8., min(s0[2], s0[3])); n = max(1, len(P)); some = lambda q, k: q[::max(1, len(q)//k)] if len(q) else q; P, I, O = some(P, 160), some(I, 60), some(O, 90)
+    def f(v):
+        k = min(v[2], v[3]); e = (_super(P, v)-1)*k/m/.02; r = [np.sqrt(2*(np.sqrt(1+e*e)-1))*np.sqrt(14/max(1, len(P)))]
+        if len(I): r.append(np.maximum(0, _super(I, v)-1)*k/m/.015*np.sqrt(8/len(I)))
+        if len(O): r.append(np.maximum(0, 1-_super(O, v))*k/m/.03*np.sqrt(14/len(O)))
+        r.append(np.array([(v[0]-tc[0])/s0[2]/loose, (v[1]-tc[1])/s0[3]/loose, np.log(v[2]/s0[2])/.35, np.log(v[3]/s0[3])/.35, np.log(v[2]/v[3]/1.4)/.9, (v[4]-2.25)/.22])); return np.concatenate(r)
+    q = np.array([*s0[:4], 2.25]); lo = [-1e4, -1e4, 8, 8, 1.9]; hi = [1e4, 1e4, 3e3, 3e3, 3.2]; return least_squares(f, np.clip(q, np.array(lo)+1e-3, np.array(hi)-1e-3), bounds=(lo, hi), x_scale=[m, m, m, m, 1]).x
+
+
+def _whole(full, core, tc, ref):
+    """Бабл с видимым контуром: чем он срезан (панель, край картинки, соседний бабл, голова героя) и каким был целиком.
+    У овала нет длинных прямых и вмятин. Длинное ребро выпуклой оболочки - срез, что бы его ни сделало. -> овал или None, если бабл целый."""
+    H, W = core.shape; C = max(cv2.findContours(np.pad(core, 1).astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)[0], key=len)[:, 0]-1; N = len(C); h = np.sort(cv2.convexHull(C.astype(np.int32), returnPoints=False).ravel())
+    if len(h) < 4: return None
+    x0, y0 = C.min(0); x1, y1 = C.max(0); w = np.array([x1-x0+1, y1-y0+1], float); hid = np.zeros(N, bool); chords = []; P = C.astype(float); E = [(h[i], h[(i+1) % len(h)]) for i in range(len(h))]
+    near = 1.5+.004*w.min(); i = 0
+    for a, b in E:                                                                # соседние рёбра почти одной прямой - один срез
+        if chords and a == chords[-1][1]:
+            u = P[a]-P[chords[-1][0]]; v = P[b]-P[a]; q = P[b]-P[chords[-1][0]]; n = np.hypot(*q)
+            if n > 0 and abs(q[0]*u[1]-q[1]*u[0])/n < near and u@v > 0: chords[-1] = (chords[-1][0], b); continue
+        chords.append((a, b))
+    cuts = []
+    for a, b in chords:
+        d = P[b]-P[a]; n = np.hypot(*d)
+        if n < 1: continue
+        ext = 1/np.sqrt(((d/n/w)**2).sum()); j = np.arange(a, b+1 if b > a else b+N+1) % N; dent = np.abs((P[j]-P[a])@np.array([-d[1], d[0]])/n).max()
+        edge = min(P[a][0], P[b][0]) >= W-2 or max(P[a][0], P[b][0]) <= 1 or min(P[a][1], P[b][1]) >= H-2 or max(P[a][1], P[b][1]) <= 1
+        if n > .34*ext or edge and n > .15*ext or dent > .06*w.min() and n > .16*ext: hid[j] = True; cuts.append(j)
+    if not cuts: return None
+    y, x = np.clip(C[:, 1], 0, H-1), np.clip(C[:, 0], 0, W-1); real = ~hid & (T._dt(full)[y, x] < 2.6) & (x > 1) & (y > 1) & (x < W-2) & (y < H-2)      # где отрезан хвостик или скруглён угол, контура нет
+    if x0 == 0 or y0 == 0 or x1 == W-1 or y1 == H-1:                              # бабл вытек в поле: за краем панели контура нет, там только поле
+        for nx, ny, z, n in _panel_lines(~full, tc, ref, max(170, .65*w.max())):
+            if n > .25*w.min(): u = P[:, 0]*nx+P[:, 1]*ny-z < -3; real &= u; hid &= u
+    if real.sum() < .2*N: return None
+    s0 = np.array([(x0+x1)/2, (y0+y1)/2, w[0]/2, w[1]/2]); v = _solve(P[real], P[hid], np.zeros((0, 2)), tc, s0)
+    r = np.abs(_super(P[real], v)-1)*min(v[2], v[3])
+    if np.percentile(r, 80) > .07*min(v[2], v[3]): return None                  # форма не овал: достраивать нечего
+    k = np.array([v[0]-v[2], v[1]-v[3], v[0]+v[2], v[1]+v[3]])-[x0, y0, x1, y1]; out = max(-k[0]/w[0], -k[1]/w[1], k[2]/w[0], k[3]/w[1]); return v if out > .035 else None
 
 def _rays(full, c, n=180, far=420):
     """Расстояние от центра до первого не-бабла по кругу."""
     a = np.linspace(0, 2*np.pi, n, endpoint=False); r = np.arange(2, far, 1.); X = np.round(c[0]+np.cos(a)[:, None]*r).astype(int); Y = np.round(c[1]+np.sin(a)[:, None]*r).astype(int); H, W = full.shape; ok = (X >= 0) & (X < W) & (Y >= 0) & (Y < H); v = np.where(ok, full[np.clip(Y, 0, H-1), np.clip(X, 0, W-1)], True); hit = ~v; d = np.where(hit.any(1), r[hit.argmax(1)], np.inf); return a, d
-
-def _fit(P, F, tc, ref):
-    """Овал по точкам контура P; F - точки, за которые он заходить не должен (рисунок за полем). Слабая привязка к месту оригинального текста."""
-    tw, th = (ref[2]-ref[0])/2, (ref[3]-ref[1])/2; A = np.vstack([P, F]) if len(F) else P; s0 = np.array([tc[0], tc[1], tw*1.45+14, th*1.6+16])
-    def f(v):
-        cx, cy, a, b = v; r = lambda q: (np.abs((q[:, 0]-cx)/a)**2.2+np.abs((q[:, 1]-cy)/b)**2.2)**(1/2.2)-1; e = r(P)*min(a, b); o = [np.sqrt(2*(np.sqrt(1+(e/3.5)**2)-1))*3.5/np.sqrt(max(1, len(P)))*6]
-        if len(F): o.append(np.minimum(0, r(F)*min(a, b))/np.sqrt(len(F))*8)
-        o.append(np.array([(cx-tc[0])/2.2, (cy-tc[1])/2.2, max(0, 1.12*tw+4-a), max(0, 1.12*th+5-b)*1., (a-s0[2])*.035, (b-s0[3])*.035])); return np.concatenate(o)
-    return least_squares(f, s0, bounds=([-1e4, -1e4, 8, 8], [1e4, 1e4, 600, 600])).x
-
-def _oval(full, tc, ref, skip=()):
-    a, d = _rays(full, tc); ok = np.isfinite(d); d = np.where(ok, d, 0); P = np.c_[tc[0]+np.cos(a)*d, tc[1]+np.sin(a)*d][ok]
-    for sd, k, b in skip: P = P[np.abs((P[:, 0]-(k*P[:, 1]+b)) if sd in 'lr' else (P[:, 1]-(k*P[:, 0]+b))) > 4]
-    return _fit(P, np.zeros((0, 2)), tc, ref) if len(P) > 20 else None
 
 def _panel_lines(art, tc, ref, R=170):
     """Прямые края панелей рядом с текстом: (nx, ny, d), текст с отрицательной стороны."""
@@ -193,19 +292,24 @@ def _open_bubble(im, full, tc, ref):
     H, W = full.shape; art = ~full; hh = max(9., (ref[3]-ref[1])/max(1, round((ref[3]-ref[1])/17.5))); a, d = _rays(full, tc); fin = np.isfinite(d); d = np.where(fin, d, 1e5); P = np.c_[tc[0]+np.cos(a)*d, tc[1]+np.sin(a)*d]; L = _panel_lines(art, tc, ref)
     on = np.zeros(len(P), bool)                                                   # точка на прямом крае панели - не контур бабла
     for nx, ny, q, n in L: on |= fin & (np.abs(P[:, 0]*nx+P[:, 1]*ny-q) < 2.5)
-    tw, th = (ref[2]-ref[0])/2, (ref[3]-ref[1])/2; rr = 1/np.sqrt((np.cos(a)/(tw*1.41+44))**2+(np.sin(a)/(th*1.41+44))**2); near = fin & (d < 1.35*rr) & ~on; C = P[near]; F = P[fin & ~near]
-    if len(C) < 12:                                                               # контура нет вовсе: место оригинальных букв
-        e = np.array([tc[0], tc[1], tw*1.35+10, th*1.5+12])
-    else:
-        e = _fit(C, F, tc, ref)
-        for _ in range(2):                                                        # выбросы: чужие баблы, выступы рисунка
-            r = (np.abs((C[:, 0]-e[0])/e[2])**2.2+np.abs((C[:, 1]-e[1])/e[3])**2.2)**(1/2.2)-1; k = np.abs(r)*min(e[2], e[3]) < 9
-            if 12 <= k.sum() < len(C): C = C[k]; e = _fit(C, F, tc, ref)
-    Y, X = np.mgrid[:H, :W]; ov = (np.abs((X-e[0])/e[2])**2.2+np.abs((Y-e[1])/e[3])**2.2) <= 1.0; m = full & ov; wall = np.zeros((H, W), bool)
+    tw, th = (ref[2]-ref[0])/2, (ref[3]-ref[1])/2; s0 = np.array([tc[0], tc[1], tw*1.45+14, th*1.6+16]); rr = 1/np.sqrt((np.cos(a)/(tw*1.41+44))**2+(np.sin(a)/(th*1.41+44))**2); D = T._dt(full)-T._dt(~full); best = None
+    lined = lambda q: np.any([np.abs(q[:, 0]*nx+q[:, 1]*ny-z) < 3 for nx, ny, z, _ in L], 0) if L else np.zeros(len(q), bool); ang = np.linspace(0, 2*np.pi, 180, endpoint=False)
+    for far in (1.35, 1.8, 2.4):                                                  # текст мог стоять не по центру: дальний край бабла ищем в несколько заходов
+        near = fin & (d < far*rr) & ~on; C = P[near]; O = P[fin & ~near & ~on]
+        if len(C) < 12: continue
+        e = _solve(C, C[:0], O, tc, s0)
+        for _ in range(3):                                                        # выбросы: чужие баблы, выступы рисунка
+            k = np.abs(_super(C, e)-1)*min(e[2], e[3]) < max(6, .07*min(e[2], e[3]))
+            if 12 <= k.sum() < len(C): C = C[k]; e = _solve(C, C[:0], O, tc, e)
+        c_, s_ = np.cos(ang), np.sin(ang); q = np.c_[e[0]+e[2]*np.sign(c_)*np.abs(c_)**(2/e[4]), e[1]+e[3]*np.sign(s_)*np.abs(s_)**(2/e[4])]; ins = (q[:, 0] >= 0) & (q[:, 0] < W) & (q[:, 1] >= 0) & (q[:, 1] < H); z = np.where(ins, D[np.clip(q[:, 1], 0, H-1).astype(int), np.clip(q[:, 0], 0, W-1).astype(int)], 99); t = max(4, .035*min(e[2], e[3])); sc = (np.abs(z) < t)[~lined(q)].sum()-.8*((z < -t) & ~lined(q)).sum()      # сколько овала совпало с настоящим контуром
+        if best is None or sc > best[0]+4: best = sc, e, C
+    if best is None: e, C = np.array([tc[0], tc[1], tw*1.35+10, th*1.5+12, 2.2]), P[:0]      # контура нет вовсе: место оригинальных букв
+    else: _, e, C = best
+    Y, X = np.mgrid[:H, :W]; ov = (np.abs((X-e[0])/e[2])**e[4]+np.abs((Y-e[1])/e[3])**e[4]) <= 1.0; m = full & ov; wall = np.zeros((H, W), bool)
     for nx, ny, q, n in L:                                                        # за краем панели бабла не видно: писать можно до края, но не дальше
         s = C[:, 0]*nx+C[:, 1]*ny-q if len(C) else np.zeros(1)
         if (s > 5).sum() < 4 and abs(e[0]*nx+e[1]*ny-q) > 4 and ref[0]*nx+tc[1]*ny-q < 8 and ref[2]*nx+tc[1]*ny-q < 8+.02*W: wall |= (X*nx+Y*ny-q) > .1*hh
-    n, l = cv2.connectedComponents(m.astype(np.uint8)); c = m[int(np.clip(e[1], 0, H-1)), int(np.clip(e[0], 0, W-1))]; y, x = np.where(m); j = ((x-tc[0])**2+(y-tc[1])**2).argmin(); return l == l[y[j], x[j]], e[:2]*.4+tc*.6, wall      # художник ставил текст по целому баблу: его место - вторая опора
+    n, l = cv2.connectedComponents(m.astype(np.uint8)); c = m[int(np.clip(e[1], 0, H-1)), int(np.clip(e[0], 0, W-1))]; y, x = np.where(m); j = ((x-tc[0])**2+(y-tc[1])**2).argmin(); return l == l[y[j], x[j]], e, wall
 
 # ---------- разметка текста ----------
 class Font:
@@ -294,9 +398,11 @@ def layouts(words, br, F, B, cap, lead):
     wd = np.array([ref(i, i+1) for i in range(n)]); sp = F.width([(' ', False, False)])*cap; glue = np.array([w[-1] == 'glue' for w in words]); cs = np.r_[0, np.cumsum(wd+np.where(glue, 0, sp))]; W = lambda a, b: cs[b]-cs[a]-(0 if glue[a] else sp)
     L, R = B.ch; H = len(L); ys = np.where((L+R) > 0)[0]; cy = B.center[1]; top, bot = cy-ys.min(), ys.max()-cy; half = max(8., min(top, bot) if not B.cut else (top+bot)/2); q = _breaks(P); total = cs[n]-sp; air = B.air; out = {}
     room = lambda y: 2*min(np.interp(np.clip(y+d, 0, H-1), np.arange(H), L) for d in (-cap/2, cap/2)) if B.rect else float(np.min([np.interp(np.clip(y+d, 0, H-1), np.arange(H), L+R) for d in (-cap/2, cap/2)]))
+    form, wide = room, (L+R).max()                                                # у срезанного бабла строки повторяют форму целого овала, а не видимого куска
+    if B.cut and B.oval is not None: half = min(B.oval[3], 1.15*half); wide = 2*B.oval[2]; form = lambda y: wide*max(0., 1-min(1., abs(y-cy)/B.oval[3])**B.oval[4])**(1/B.oval[4])
     for m in range(1, min(n, 11)+1):
         if (m-1)*lead+cap > 2*half+2: break
-        off = (np.arange(m)-(m-1)/2)*lead; c = np.array([room(cy+o) for o in off])-2*air; s = min(1., (m*lead/2+.42*lead)/half); g = np.array([room(cy+o/s) for o in off])       # g - та же форма, сжатая до высоты блока
+        off = (np.arange(m)-(m-1)/2)*lead; c = np.array([room(cy+o) for o in off])-2*air; s = min(1., (m*lead/2+.42*lead)/half); g = np.array([form(cy+o/s) for o in off])       # g - та же форма, сжатая до высоты блока
         if c.min() <= cap: continue
         g = np.maximum(g, .25*g.max()); g = g/g.max(); g = np.ones(m) if B.rect else g
         for t in np.linspace(.86, 1.5, 9)*total/g.sum():
@@ -307,7 +413,7 @@ def layouts(words, br, F, B, cap, lead):
                         w = W(a, b)
                         if w > 1.02*c[i] and b-a > 1 or w > c[i]+1.4*air: break
                         if C[i, a] >= INF: continue
-                        d = (w-tg[i])/tg[i]; v = C[i, a]+(1.25 if d > 0 else 1.)*d*d+(q[b-1]*.55 if b < n else 0)+(max(0, w-c[i])/cap)*.6
+                        d = (w-tg[i])/tg[i]; v = C[i, a]+(1.25 if d > 0 else 1.)*d*d+(q[b-1]*.75 if b < n else 0)+(max(0, w-c[i])/cap)*.6
                         if v < C[i+1, b]: C[i+1, b] = v; K[i+1, b] = a
             if C[m, n] >= INF: continue
             e = [n]
@@ -315,22 +421,39 @@ def layouts(words, br, F, B, cap, lead):
             e = tuple(e[::-1]); out[e] = 0
     res = []
     for e in out:
-        w = np.array([W(a, b) for a, b in zip(e, e[1:])]); m = len(w); off = (np.arange(m)-(m-1)/2)*lead; s = min(1., (m*lead/2+.42*lead)/half); g = np.array([room(cy+o/s) for o in off]); c = np.array([room(cy+o) for o in off]); g = np.ones(m) if B.rect else np.maximum(g, .25*g.max())
+        w = np.array([W(a, b) for a, b in zip(e, e[1:])]); m = len(w); off = (np.arange(m)-(m-1)/2)*lead; s = min(1., (m*lead/2+.42*lead)/half); g = np.array([form(cy+o/s) for o in off]); c = np.array([room(cy+o) for o in off]); g = np.ones(m) if B.rect else np.maximum(g, .25*g.max())
         k = (w*g).sum()/(g*g).sum(); shape = np.sqrt((((w-k*g)/(k*g.max()))**2).mean())                                # расхождение с формой бабла
         saw = sum(max(0, min(w[:i].max(), w[i+1:].max())-w[i]-.05*w.max()) for i in range(1, m-1))/w.max()          # ёлочка
-        bh = (m-1)*lead+cap; bal = abs(np.log(((w.max()+cap)/(bh+cap))/(1.25*(L+R).max()/(2*half))))                          # пропорции блока - как у бабла: в широком меньше строк, в круглом больше
+        bh = (m-1)*lead+cap; bal = abs(np.log(((w.max()+cap)/(bh+cap))/(1.25*wide/(2*half))))                          # пропорции блока - как у бабла: в широком меньше строк, в круглом больше
         lone = (m > 1)*(max(0, .45-w[-1]/w.max())*2.2+max(0, .5-w[0]/w.max())*2.4); short = sum(1 for a, b in zip(e, e[1:]) if b-a == 1 and len(P[a].strip('.,!?\u2026-')) < 3)*(m > 1)*.45
         tri = (m > 2)*1.1*max(0, abs(w[0]-w[-1])/w.max()-.22-abs(g[0]-g[-1])/g.max())                              # блок не растёт треугольником
-        res.append(([words[a:b] for a, b in zip(e, e[1:])], 2.4*shape+2.6*saw+.5*max(0, bal-.12)+sum(q[b-1] for b in e[1:-1])*.55+lone+short+tri+.05*m+.5*max(0, 2.2*air-(c-w).min())/cap))
+        res.append(([words[a:b] for a, b in zip(e, e[1:])], 2.4*shape+2.6*saw+.75*max(0, bal-.12)+sum(q[b-1] for b in e[1:-1])*.75+lone+short+tri+.05*m+.5*max(0, 2.2*air-(c-w).min())/cap))
     if not res: res = [([words], 9.)]
     return sorted(res, key=lambda r: r[1])[:12]
+
+def _even(B, c, r):
+    """Срезанный бабл: центр у целого овала, но к срезу текст не прижимаем - меньший зазор не меньше половины большего. r - полуразмеры блока."""
+    c = c.copy(); H, W = B.dt.shape; m = B.dt > 0
+    for ax in (1, 0):
+        x, y = int(np.clip(c[0], 0, W-1)), int(np.clip(c[1], 0, H-1)); v = m[:, x] if ax else m[y]; k = y if ax else x
+        if not v[k]: continue
+        a = np.where(~v[:k])[0]; b = np.where(~v[k:])[0]; a = a[-1]+1 if len(a) else 0; b = k+b[0] if len(b) else len(v); g, h = c[ax]-r[ax]-a, b-c[ax]-r[ax]
+        if g+h > 0 and min(g, h) < (g+h)/3: c[ax] += (g+h)/3-g if g < h else h-(g+h)/3
+    return c
+
+def _tilted(B, x, y, r):
+    """Штраф, если пустоты над блоком и под ним заметно разные."""
+    if B.rect: return 0.
+    H, W = B.dt.shape; v = B.dt[:, int(np.clip(x, 0, W-1))] > 0; k = int(np.clip(y, 0, H-1)); a = np.where(~v[:k])[0]; b = np.where(~v[k:])[0]; a = a[-1]+1 if len(a) else 0; b = k+b[0] if len(b) else H; return 1.3*max(0., abs((y-a)-(b-y))/max(1, b-a)-.12) if b-a > 2*r else 0.
 
 def _spot(L, F, B, cap, lead, need, allow=1.):
     """Место блока: ровно в центре; сдвиг - только если букве не хватает воздуха, и ровно на столько."""
     pts = []; m = len(L); dt = B.dt
     for i, ws in enumerate(L):
         r = line(ws); w = F.width(r)*cap/2; h = _hang(plain(ws), F, cap); y = (i-(m-1)/2)*lead; k = max(3, int(w/5)); xs = np.linspace(h-w, h+w, k); pts += [np.c_[xs, np.full(k, y-cap/2)], np.c_[xs, np.full(k, y+cap/2)], [[h-w, y], [h+w, y]]]
-    pts = np.vstack(pts); H, W = dt.shape; c0 = np.array(B.center); c = c0.copy(); step = 3.; R = 18.; best = None
+    pts = np.vstack(pts); H, W = dt.shape; c0 = np.array(B.center)
+    if B.cut and not B.rect: c0 = _even(B, c0, np.ptp(pts, 0)/2)
+    c = c0.copy(); step = 3.; R = 18.; best = None
     while step >= .5:
         o = np.arange(-R, R+.1, step); ox, oy = [v.ravel() for v in np.meshgrid(o, o)]; ox = ox+c[0]; oy = oy+c[1]; X = np.round(pts[:, :1]+ox).astype(int); Y = np.round(pts[:, 1:]+oy).astype(int); ok = (X >= 0) & (X < W) & (Y >= 0) & (Y < H)
         g = np.where(ok, dt[np.clip(Y, 0, H-1), np.clip(X, 0, W-1)], 0).min(0); v = 3*np.minimum(g, need)-np.hypot(ox-c0[0], oy-c0[1])*allow; j = int(v.argmax()); best = (float(g[j]), float(ox[j]), float(oy[j])); c = np.array(best[1:]); R = step; step /= 2
@@ -345,7 +468,7 @@ def fit(text, B, F, cap, lead):
     """-> dict: разбивка, место, зазор, оценка. cap - высота заглавной в px, lead - шаг строк в px."""
     words, br = text; res = []
     for L, q in layouts(words, br, F, B, cap, lead):
-        g, x, y = _spot(L, F, B, cap, lead, B.need); res.append((q+1.1*max(0, B.need-g)/cap+.05*np.hypot(x-B.center[0], y-B.center[1])/cap, g, x, y, L))
+        g, x, y = _spot(L, F, B, cap, lead, B.need); res.append((q+1.1*max(0, B.need-g)/cap+.05*np.hypot(x-B.center[0], y-B.center[1])/cap+_tilted(B, x, y, ((len(L)-1)*lead+cap)/2), g, x, y, L))
         if len(res) > 7: break
     q, g, x, y, L = min(res, key=lambda r: r[0]); return dict(q=q, gap=g, x=x, y=y, lines=L, cap=cap, lead=lead, ok=g >= .72*B.need)
 

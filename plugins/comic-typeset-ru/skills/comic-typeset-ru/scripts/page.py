@@ -214,11 +214,11 @@ class Page:
                 if M['tilt'] > .2: t = f'*{t}*' if M['stroke']/M['cap'] > 1.05*thin else f'~{t}~'
                 elif M['stroke']/M['cap'] > 1.25*thin: t = f'#{t}#'
             z = (M['xh']/xh if low else eff/cap) if M and M['n'] > 4 else 1.; z = o['cap']/cap if o.get('cap') else z if not .82 < z < 1.18 else 1.                # крик и шёпот: реплика заметно крупнее или мельче остальных
-            gap = float(T._dt(B.mask & ~B.wall)[B.ink].min()) if B.ink.any() else None; I.append(((t.upper() if caps else t), U.prepare(B, cap*z, o.get('air', 1.15), gap), F, z))
+            q = B.ink & B.mask; gap = float(T._dt(B.mask & ~B.wall)[q].min()) if q.any() else None; I.append(((t.upper() if caps else t), U.prepare(B, cap*z, o.get('air', 1.15), gap), F, z))
         self.R, self.I, self.cap, self.lead = R, I, cap, lead; self.style = f'шрифт {hand}, буквы {cap:.1f}px, шаг {lead*cap:.0f}, ширина {wide:.2f}, наклон {tilt:.2f}, ' + ('строчные' if low else 'заглавные'); return self
 
     def _set(self, im):
-        S, k = U.fit_page(self.I, self.cap, self.lead); self.note(f'реплики x{len(S)}: {self.style}; общий размер {k:.0%}, срезаны панелью {sum(r[1].cut for r in self.R)}')
+        S, k = U.fit_page(self.I, self.cap, self.lead); self.note(f'реплики x{len(S)}: {self.style}; общий размер {k:.0%}, неполных баблов {sum(r[1].cut for r in self.R)}')
         for r, (t, B, F, z), (t0, _, o, M, col) in zip(S, self.I, self.R):
             U.draw(im, r, F, NAMED.get(o.get('color', col), o.get('color', col)), o.get('outline')); s = ' / '.join(U.plain(w) for w in r['lines'])
             if not r['ok']: self.note(f"ТЕСНО: {s}  (зазор {r['gap']:.0f}px, нужно {B.need:.0f})")
