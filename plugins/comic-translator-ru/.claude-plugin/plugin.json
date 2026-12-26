@@ -1,0 +1,16 @@
+{
+  "name": "comic-translator-ru",
+  "version": "1.0.0",
+  "description": "Литературный перевод комиксов, манги и прозы с английского на русский: голос героев, сленг, акценты, шутки, звуки и глоссарий между сессиями.",
+  "author": {
+    "name": "comic-skills-ru"
+  },
+  "license": "MIT",
+  "keywords": [
+    "comics",
+    "manga",
+    "webtoon",
+    "russian",
+    "translation"
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "name": "comic-skills-ru",
+  "owner": {
+    "name": "comic-skills-ru"
+  },
+  "metadata": {
+    "description": "Перевод, клин и тайпсет комиксов на русском"
+  },
+  "plugins": [
+    {
+      "name": "comic-typeset-ru",
+      "source": "./plugins/comic-typeset-ru",
+      "description": "Клин и тайпсет комикса, манги или вебтуна на русском. Измеряет стиль оригинала (размер, толщина, наклон, цвет букв) и подгоняет под него реплики и рисованные звуки."
+    },
+    {
+      "name": "comic-translator-ru",
+      "source": "./plugins/comic-translator-ru",
+      "description": "Литературный перевод комиксов, манги и прозы с английского на русский: голос героев, сленг, акценты, шутки, звуки и глоссарий между сессиями."
+    }
+  ]
+}
