@@ -28,7 +28,7 @@ Claudeがページを読んで翻訳し、スクリプトが元の文字を消�
 Claude Codeで順に実行します。
 
 ```text
-/plugin marketplace add PuckInside/comic-skills-ru
+/plugin marketplace add PuckInside/milf-comic-skills
 ```
 
 ```text
@@ -145,7 +145,7 @@ claude plugin update comic-translator@milf
 
 ### claude.ai
 
-1. [comic-translator.zip](https://github.com/PuckInside/comic-skills-ru/raw/main/dist/comic-translator.zip)と[comic-typeset.zip](https://github.com/PuckInside/comic-skills-ru/raw/main/dist/comic-typeset.zip)をダウンロードします。
+1. [comic-translator.zip](https://github.com/PuckInside/milf-comic-skills/raw/main/dist/comic-translator.zip)と[comic-typeset.zip](https://github.com/PuckInside/milf-comic-skills/raw/main/dist/comic-typeset.zip)をダウンロードします。
 2. **Customize → Skills → + → Create skill → Upload a skill**を開き、それぞれアップロードします。
 
 コード実行（Code execution）を有効にしておく必要があります。メニューは変わることがあるため、最新の手順は[Claudeのヘルプ](https://support.claude.com/en/articles/12512180-use-skills-in-claude)をご覧ください。

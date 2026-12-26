@@ -28,7 +28,7 @@ Claude читает страницу и переводит. Скрипт сти�
 В Claude Code выполнить по очереди:
 
 ```text
-/plugin marketplace add PuckInside/comic-skills-ru
+/plugin marketplace add PuckInside/milf-comic-skills
 ```
 
 ```text
@@ -145,7 +145,7 @@ claude plugin update comic-translator@milf
 
 ### claude.ai
 
-1. Скачать [comic-translator.zip](https://github.com/PuckInside/comic-skills-ru/raw/main/dist/comic-translator.zip) и [comic-typeset.zip](https://github.com/PuckInside/comic-skills-ru/raw/main/dist/comic-typeset.zip).
+1. Скачать [comic-translator.zip](https://github.com/PuckInside/milf-comic-skills/raw/main/dist/comic-translator.zip) и [comic-typeset.zip](https://github.com/PuckInside/milf-comic-skills/raw/main/dist/comic-typeset.zip).
 2. Открыть **Customize → Skills → + → Create skill → Upload a skill** и загрузить каждый архив.
 
 Нужно включённое выполнение кода (Code execution). Меню иногда меняется, актуальный путь – в [справке Claude](https://support.claude.com/en/articles/12512180-use-skills-in-claude).

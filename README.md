@@ -28,7 +28,7 @@ They work together or separately: take only the translation, or bring your own t
 In Claude Code, run one by one:
 
 ```text
-/plugin marketplace add PuckInside/comic-skills-ru
+/plugin marketplace add PuckInside/milf-comic-skills
 ```
 
 ```text
@@ -145,7 +145,7 @@ claude plugin update comic-translator@milf
 
 ### claude.ai
 
-1. Download [comic-translator.zip](https://github.com/PuckInside/comic-skills-ru/raw/main/dist/comic-translator.zip) and [comic-typeset.zip](https://github.com/PuckInside/comic-skills-ru/raw/main/dist/comic-typeset.zip).
+1. Download [comic-translator.zip](https://github.com/PuckInside/milf-comic-skills/raw/main/dist/comic-translator.zip) and [comic-typeset.zip](https://github.com/PuckInside/milf-comic-skills/raw/main/dist/comic-typeset.zip).
 2. Open **Customize → Skills → + → Create skill → Upload a skill** and upload each archive.
 
 Code execution must be on. The menu changes from time to time; the current path is in [Claude Help](https://support.claude.com/en/articles/12512180-use-skills-in-claude).

@@ -28,7 +28,7 @@ Claude 阅读页面并翻译，脚本擦除原文，<br>再按原作的字体风
 在 Claude Code 中依次运行：
 
 ```text
-/plugin marketplace add PuckInside/comic-skills-ru
+/plugin marketplace add PuckInside/milf-comic-skills
 ```
 
 ```text
@@ -145,7 +145,7 @@ claude plugin update comic-translator@milf
 
 ### claude.ai
 
-1. 下载 [comic-translator.zip](https://github.com/PuckInside/comic-skills-ru/raw/main/dist/comic-translator.zip) 和 [comic-typeset.zip](https://github.com/PuckInside/comic-skills-ru/raw/main/dist/comic-typeset.zip)。
+1. 下载 [comic-translator.zip](https://github.com/PuckInside/milf-comic-skills/raw/main/dist/comic-translator.zip) 和 [comic-typeset.zip](https://github.com/PuckInside/milf-comic-skills/raw/main/dist/comic-typeset.zip)。
 2. 打开 **Customize → Skills → + → Create skill → Upload a skill**，分别上传两个压缩包。
 
 需要开启代码执行（Code execution）。菜单有时会变，最新路径见 [Claude 帮助中心](https://support.claude.com/en/articles/12512180-use-skills-in-claude)。
