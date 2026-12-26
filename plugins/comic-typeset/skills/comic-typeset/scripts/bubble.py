@@ -604,7 +604,11 @@ def sound(im, text, C, M, color, dry=.35, seed=1, weight=None, slant=None, jitte
     """Буквы встроенного шрифта с щелями сухой кисти. Линия, рост букв и ширина слова - от букв оригинала (C: [(маска, бокс)]).
     dry - сухость кисти: -1 гладко, .35 как маркер, .7 рваная кисть."""
     B = np.array([c[1] for c in C], float); big = B[(B[:, 3]-B[:, 1]) > .5*np.median(B[:, 3]-B[:, 1])]; cx, cy, h = (big[:, 0]+big[:, 2])/2, (big[:, 1]+big[:, 3])/2, big[:, 3]-big[:, 1]; x0, x1 = B[:, 0].min(), B[:, 2].max(); y0, y1 = B[:, 1].min(), B[:, 3].max()
-    up = (y1-y0) > 1.8*(x1-x0); text = _signs(text, up); n = len(text)                                    # слово идёт сверху вниз
+    up = (y1-y0) > 1.8*(x1-x0); text = _signs(text, up); gap = []
+    for c in text:                                                                # пробел - просвет после буквы
+        if c != ' ': gap.append(0.)
+        elif gap: gap[-1] = .36
+    text = [c for c in text if c != ' ']; gap = np.array(gap); n = len(text)                                    # слово идёт сверху вниз
     Y_, X_ = np.where(np.any([c[0] for c in C], 0))
     if up: k, b = np.polyfit(Y_, X_, 1); H = lambda u: (y1-y0)/n/1.02
     elif len(big) > 1:
@@ -621,17 +625,59 @@ def sound(im, text, C, M, color, dry=.35, seed=1, weight=None, slant=None, jitte
             for g, t, q in z: d.text((x, 600-low), t, font=g, fill=255, anchor='ls', direction=q); x += g.getlength(t, direction=q)
         a = np.array(a); x = np.where(a.max(0) > 128)[0]; G.append(a[:, x[0]:x[-1]+1].astype(np.float32)/255)
     S = 4; HH, WW = im.shape[:2]; A = np.zeros((HH, WW), np.float32); lo, hi = (y0, y1) if up else (x0, x1); m = (np.arange(n)+.5)/n
-    hs = np.array([H(lo+(hi-lo)*q) for q in m]); ws = np.array([g.shape[1]/cap for g in G])*hs; gp = .13*hs
+    hs = np.array([H(lo+(hi-lo)*q) for q in m]); ws = np.array([g.shape[1]/cap for g in G])*hs; gp = (.13+gap)*hs
     if cjk and not up: q = float(np.clip(.85*(hi-lo)/max(1, ws.sum()*cs), 1, 1.4)); hs = hs*q; ws = ws*q; gp = gp*q      # иероглифов меньше, чем было букв: они крупнее
-    tot = (hs*1.02).sum() if up else (ws.sum()+gp[:-1].sum())*cs; sq = float(np.clip((hi-lo-(0 if up else abs(math.sin(math.atan(k)))*hs.mean()))/tot, .62, 1.4)); u = (lo+hi)/2-tot*(1 if up else sq)/2
+    tot = (hs*1.02).sum()+(gap[:-1]*hs[:-1]).sum() if up else (ws.sum()+gp[:-1].sum())*cs; sq = float(np.clip((hi-lo-(0 if up else abs(math.sin(math.atan(k)))*hs.mean()))/tot, .62, 1.4)); u = (lo+hi)/2-tot*(1 if up else sq)/2
     px0, py0, px1, py1 = max(0, int(x0-60)), max(0, int(y0-60)), min(WW, int(x1+60)), min(HH, int(y1+60)); Q = np.zeros(((py1-py0)*S, (px1-px0)*S), np.float32)
-    for g, hh, w, q in zip(G, hs, ws, gp):
+    for g, hh, w, q, e_ in zip(G, hs, ws, gp, gap):
         st = hh*1.02 if up else w*sq*cs; c = u+st/2; X, Y = (k*c+b, c) if up else (c, k*c+b); Y += rng.normal()*hh*.03; th = (0 if up else math.atan(k))+math.radians(rng.normal()*jitter); sh = g.shape; r = np.clip((np.arange(sh[0])-(600-cap))/cap, 0, 1)[:, None]
         z = _nz(rng, sh, (4, 260)); e = np.clip((r-.55)/.45, 0, 1)+.6*np.clip((.2-r)/.2, 0, 1); g = g*np.clip(1-np.clip((z*.9+e*1.3-2.25+dry)*3, 0, 1), 0, 1); yy, xx = np.mgrid[:sh[0], :sh[1]].astype(np.float32); g = cv2.remap(g, (xx+_nz(rng, sh, (18, 18))*cap*.01).astype(np.float32), (yy+_nz(rng, sh, (26, 40))*cap*.01).astype(np.float32), cv2.INTER_LINEAR)
-        s_ = hh/cap; mm = np.array([[math.cos(th), -math.sin(th)], [math.sin(th), math.cos(th)]])@np.array([[s_*(min(1., .8*st/w) if up else sq), -s_*sl], [0, s_*(.86 if up else 1)]])*S; o = np.array([(X-px0)*S, (Y-py0)*S])-mm@np.array([sh[1]/2, 600-cap/2]); g = cv2.GaussianBlur(g, (0, 0), max(.1, .45/(s_*S))); Q = np.maximum(Q, cv2.warpAffine(g, np.hstack([mm, o[:, None]]).astype(np.float32), Q.shape[::-1], flags=cv2.INTER_LINEAR)); u += st+(0 if up else q*sq*cs)
+        s_ = hh/cap; mm = np.array([[math.cos(th), -math.sin(th)], [math.sin(th), math.cos(th)]])@np.array([[s_*(min(1., .8*st/w) if up else sq), -s_*sl], [0, s_*(.86 if up else 1)]])*S; o = np.array([(X-px0)*S, (Y-py0)*S])-mm@np.array([sh[1]/2, 600-cap/2]); g = cv2.GaussianBlur(g, (0, 0), max(.1, .45/(s_*S))); Q = np.maximum(Q, cv2.warpAffine(g, np.hstack([mm, o[:, None]]).astype(np.float32), Q.shape[::-1], flags=cv2.INTER_LINEAR)); u += st+(e_*hh if up else q*sq*cs)
     yy, xx = np.where(Q > .4)                                                     # слово стоит в габаритах оригинала
     if len(yy):
         a0, a1, b0, b1 = xx.min()/S+px0, xx.max()/S+px0, yy.min()/S+py0, yy.max()/S+py0; z = min(1., 1.06*(x1-x0)/(a1-a0), 1.12*(y1-y0)/(b1-b0)); z = max(z, .7); o = np.array([((x0+x1)/2-px0)*S, ((y0+y1)/2-py0)*S])-z*np.array([((a0+a1)/2-px0)*S, ((b0+b1)/2-py0)*S]); Q = cv2.warpAffine(Q, np.float32([[z, 0, o[0]], [0, z, o[1]]]), Q.shape[::-1], flags=cv2.INTER_AREA)
     dn = lambda a: cv2.resize(a, (px1-px0, py1-py0), interpolation=cv2.INTER_AREA)
     for c, w in outline: T._blend(im, dn(cv2.dilate(Q, EL(max(1, round(w*S))))), px0, py0, c)
     T._blend(im, dn(Q), px0, py0, color); return im
+
+def sign(im, text, ink, alpha, color, font=None, weight=None, caps=None, rot=None):
+    """Надпись в несколько строк на предмете (бирка, вывеска, записка): строки через '/'. Наклон, место, размер и толщина каждой строки - с оригинала.
+    ink - буквы оригинала, alpha - они же в градациях; rot - наклон в градусах, если он найден неверно (плюс - правый край выше)."""
+    import page as P
+    L = [' '.join(t.split()) for t in text.split('/')]; n = len(L); Y, X = np.where(ink); c0 = np.array([X.mean(), Y.mean()]); p = np.c_[X, Y]-c0; r0 = float(np.hypot(*p.T).max())
+    def prof(a): v = p[:, 1]*math.cos(a)+p[:, 0]*math.sin(a); h = np.histogram(v, np.arange(-r0-1, r0+2, 1.))[0].astype(float); return float((h*h).sum())
+    A = np.radians(np.arange(-45, 45.1, .5)); a = math.radians(rot) if rot is not None else float(A[np.argmax([prof(q) for q in A])])      # строки видны полосами под верным углом
+    K = 4; R = int(r0)+6; M = np.float32([[math.cos(a)/K, math.sin(a)/K, c0[0]-(R*math.cos(a)+R*math.sin(a))], [-math.sin(a)/K, math.cos(a)/K, c0[1]-(-R*math.sin(a)+R*math.cos(a))]])
+    flat = cv2.warpAffine(alpha.astype(np.float32), M, (2*R*K, 2*R*K), flags=cv2.INTER_CUBIC | cv2.WARP_INVERSE_MAP) > .5; _, l, s, _ = cv2.connectedComponentsWithStats(flat.astype(np.uint8), connectivity=8); I = [i for i in range(1, len(s)) if s[i, 4] > 2*K*K]
+    if not I: return f'надпись «{text}»: буквы оригинала не найдены - проверь area/color'
+    mid = {i: s[i, 1]+s[i, 3]/2 for i in I}; big = sorted([i for i in I if s[i, 3] > .5*np.median([s[i, 3] for i in I])], key=mid.get); v = np.array([mid[i] for i in big]); n0 = min(n, len(big)); cut = np.sort(np.argsort(-np.diff(v))[:n0-1]) if n0 > 1 else []
+    rows = [list(g) for g in np.split(np.array(big), np.array(cut, int)+1)]
+    for i in I:
+        if i not in big: min(rows, key=lambda g: abs(np.median([mid[j] for j in g])-mid[i])).append(i)
+    N = len(rows); T_ = []; D = []
+    for g in rows:
+        hs = np.array([s[i, 3] for i in g if i in big], float); T_.append(hs/np.median(hs)); m = P.metrics(np.isin(l, g)); D.append(m)
+    h = np.concatenate(T_); typed = text != L_.upper(text, T.LANG); caps = not typed if caps is None else caps; low = typed and not (len(h) > 7 and h.std() < .09)      # регистр - как написан перевод; ровные высоты - оригинал заглавными
+    out = []; note = []
+    if N < n: note.append(f'строк в оригинале {N}, в переводе {n}: лишние под последней')
+    lead = float(np.median(np.diff([np.median([mid[i] for i in g]) for g in rows]))) if N > 1 else None; wmax = max((s[g, 0]+s[g, 2]).max()-s[g, 0].min() for g in map(np.array, rows))
+    for k, t in enumerate(L):
+        g = np.array(rows[min(k, N-1)]); q = np.array([i for i in g if i in big]); hs = s[q, 3].astype(float); m = np.median(hs); top = hs[(hs > 1.25*m) & (hs < 1.75*m)]; fst = float(hs[np.argmin(s[q, 0])]); cap = float(min(np.median(top), fst if t[:1].isupper() and fst > 1.2*m else 1e9)) if low and len(top) else m*1.42 if low else float(np.percentile(hs, 60))
+        foot = s[q, 1]+s[q, 3]; body = foot[np.abs(hs-m) < .15*m] if low else foot; base = float(np.median(body if len(body) else foot)); base += max(0, k-N+1)*(lead or 1.6*cap); st = D[min(k, N-1)]['stroke'] if D[min(k, N-1)] else .13*cap
+        w = weight or float(np.clip(np.interp(st/cap, *_hand_scale()), 320, 800)); nm = font or L_.font(T.LANG, w); rf = L_.ref(T.LANG); F0 = T._font(nm, 100); b = F0.pick(rf[0]).getbbox(rf[0], anchor='ls'); unit = -b[1] if rf[0] in 'НH' else (b[3]-b[1])/rf[1]; t = L_.upper(t, T.LANG) if caps else t; rt = L_.rtl(T.LANG)
+        F = T._font(nm, 100*cap/unit); W = F.getlength(t, rt); own = (s[g, 0]+s[g, 2]).max()-s[g, 0].min(); room = max(1.12*own, .6*wmax); z = min(1., room/W); z = max(z, .6)
+        if z < 1: F = T._font(nm, 100*cap*z/unit); W = F.getlength(t, rt)
+        if z <= .6: note.append(f'ТЕСНО: «{t}», слово короче')
+        out.append((t, F, W, (s[g, 0].min()+(s[g, 0]+s[g, 2]).max())/2, base-(1-z)*cap/2, rt, cap*z/K))
+    a_ = Image.new('L', (2*R*K, 2*R*K)); d = ImageDraw.Draw(a_)
+    for t, F, W, cx, y, rt, _ in out:
+        x = cx-W/2
+        for f, u, dr in F.runs(t, rt): d.text((x, y), u, font=f, fill=255, anchor='ls', direction=dr); x += f.getlength(u, direction=dr)
+    H_, W_ = im.shape[:2]; x0, y0, x1, y1 = max(0, int(c0[0]-1.5*R)), max(0, int(c0[1]-1.5*R)), min(W_, int(c0[0]+1.5*R)+1), min(H_, int(c0[1]+1.5*R)+1); Z = 4; q = np.linalg.inv(np.vstack([M, [0, 0, 1]])); S_ = np.array([[1/Z, 0, x0], [0, 1/Z, y0], [0, 0, 1]])
+    al = cv2.warpAffine(np.array(a_).astype(np.float32)/255, (q@S_)[:2].astype(np.float32), ((x1-x0)*Z, (y1-y0)*Z), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP); T._blend(im, cv2.resize(al, (x1-x0, y1-y0), interpolation=cv2.INTER_AREA), x0, y0, color)
+    return f"надпись «{' / '.join(o[0] for o in out)}»: наклон {math.degrees(a):.0f}°, буквы "+', '.join(f'{o[6]:.0f}' for o in out)+' px'+(', заглавные' if caps else '')+''.join('. '+x for x in note)
+
+def _hand_scale():
+    """Толщина линии к высоте заглавной у встроенного шрифта -> вес."""
+    import page as P
+    P.match_hand(dict(stroke=1., cap=8., wide=.7, tilt=0.)); w = sorted(k for k in P._cal if isinstance(k, int)); return [P._cal[k][0] for k in w], w

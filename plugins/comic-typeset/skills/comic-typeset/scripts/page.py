@@ -8,6 +8,7 @@ import typeset as T, bubble as U, lang as G, mark as M_
 
 SAME = dict(zip('ABCEHKMOPTX3', 'АВСЕНКМОРТХЗ')); SAME.update({c: c for c in '!?.-,…'}); T.G['…'] = (.62, [('d', [(.08+.22*i, .9), (.03+.22*i, 1.)]) for i in range(3)])
 def word(s): return G.upper(s.replace(' ', ''), T.LANG).replace('...', '…')      # одинаковые на вид
+def phrase(s): return G.upper(' '.join(s.split()), T.LANG).replace('...', '…')
 MIRROR = {'R': 'Я', 'N': 'И'}                                                                # зеркало даёт русскую букву
 NAMED = {'white': (255, 255, 255), 'black': (12, 12, 12)}
 
@@ -26,8 +27,16 @@ def metrics(ink, alpha=None):
     a = cv2.resize(a, None, fx=K, fy=K, interpolation=cv2.INTER_CUBIC); z = (a > .5).astype(np.uint8); n, l, s, c = cv2.connectedComponentsWithStats(z, connectivity=8); s = s[1:]; s = s[s[:, 4] > 8*K]
     if not len(s): return None
     H = s[:, 3]/K; big = H > .45*np.percentile(H, 90); h, w, cy = H[big], s[big, 2]/K, (s[big, 1]+s[big, 3]/2)/K; lower = np.percentile(h, 90)/np.median(h) > 1.22; cap = float(np.percentile(h, 88) if lower else np.median(h))
-    o = np.sort(cy); cut = np.where(np.diff(o) > .55*cap)[0]; rows = [r.mean() for r in np.split(o, cut+1)]; d = np.diff(rows); dt = cv2.distanceTransform(np.pad(z, 1), cv2.DIST_L2, 5); rd = dt[(dt == cv2.dilate(dt, np.ones((3, 3)))) & (dt > .5*K)]; ok = w < 1.6*h; cur = _tilt_curve(a)
-    return dict(cap=cap, xh=float(np.median(h)), lead=float(np.median(d)) if len(d) else None, rows=len(rows), stroke=float(2*np.median(rd)/K) if len(rd) else 1., curve=cur, tilt=_tilt(cur) if cur.any() else 0., wide=float(np.median(w[ok]/h[ok])) if ok.any() else .8, lower=bool(lower), n=len(h), hs=h)
+    o = np.sort(cy); cut = np.where(np.diff(o) > .55*cap)[0]; rows = [r.mean() for r in np.split(o, cut+1)]; one = np.where(cy < (o[cut[0]]+.01 if len(cut) else 1e9))[0]; one = one[np.argmin(s[big, 0][one])]; d = np.diff(rows); dt = cv2.distanceTransform(np.pad(z, 1), cv2.DIST_L2, 5); rd = dt[(dt == cv2.dilate(dt, np.ones((3, 3)))) & (dt > .5*K)]; ok = w < 1.6*h; cur = _tilt_curve(a)
+    return dict(cap=cap, xh=float(np.median(h)), lead=float(np.median(d)) if len(d) else None, rows=len(rows), stroke=float(2*np.median(rd)/K) if len(rd) else 1., curve=cur, tilt=_tilt(cur) if cur.any() else 0., wide=float(np.median(w[ok]/h[ok])) if ok.any() else .8, lower=bool(lower), n=len(h), hs=h, first=float(h[one]/np.median(h)))
+
+def small_letters(A):
+    """Высота заглавной, если реплики набраны строчными, иначе None. Признаки: реплики начинаются с буквы выше остальных
+    или высоты по всей странице - два плотных пика, 1 и 1,35-1,5 (у заглавных пик один, у рукописных он размазан)."""
+    B = [m for m in A if m['n'] >= 5]; F = [m['first']*np.median(m['hs']) for m in B if 1.24 < m['first'] < 1.7]; head = len(F) > 1 and len(F) >= .6*len(B)
+    H = [m['hs']/np.median(m['hs']) for m in A if m['n'] >= 6]; h = np.concatenate(H) if H else np.zeros(0); u = (h > 1.28) & (h < 1.7); lo = h[h < 1.28]
+    peaks = u.sum() >= 3 and .06 < u.mean() < .5 and h[u].mean() > 1.36 and h[u].std() < .07 and lo.std() < .075 and ((h > 1.22) & (h < 1.3)).mean() < .04
+    return float(np.median(F)) if head else float(np.median(h[u])*np.median(np.concatenate([m['hs'] for m in A]))) if peaks else None
 
 def _alpha(im, bg, col):
     v = np.array(col, float)-np.array(bg, float); return np.clip(((im-np.array(bg, float))*v).sum(2)/max(1, (v*v).sum()), 0, 1).astype(np.float32)
@@ -159,7 +168,7 @@ def auto_boxes(text, C, lo=None, hi=None):
     """Разложить русские буквы по дорожке оригинала: та же линия, те же размеры и их изменение к концу слова."""
     L = [b for _, b in C if b[3]-b[1] > .4*max(q[3]-q[1] for _, q in C)] or [b for _, b in C]; x0, x1 = min(b[0] for b in L), max(b[2] for b in L); x0 = max(x0, lo) if lo is not None else x0; x1 = min(x1, hi) if hi is not None else x1; cx = [(b[0]+b[2])/2 for b in L]; cy = [(b[1]+b[3])/2 for b in L]; h = [b[3]-b[1] for b in L]; md = np.median(h); h = [max(q, .66*md) for q in h]
     if len(h) > 2: t = np.arange(len(h)); ln = lambda v: [v[0]]+[.4*a+.6*b for a, b in zip(v[1:], np.polyval(np.polyfit(t[1:], v[1:], 1), t[1:]))]; h, cy = ln(h), ln(cy)
-    w = np.array([T.wide(c)*(1. if c not in '!.,?' else .8)+.12 for c in text]); hw = np.interp(np.cumsum(w)-w/2, np.linspace(0, w.sum(), len(h)), h) if len(h) > 1 else np.full(len(w), h[0]); w = w*hw; e = np.r_[0, np.cumsum(w)]/w.sum()*(x1-x0)+x0; out = []
+    w = np.array([.3 if c == ' ' else T.wide(c)*(1. if c not in '!.,?' else .8)+.12 for c in text]); hw = np.interp(np.cumsum(w)-w/2, np.linspace(0, w.sum(), len(h)), h) if len(h) > 1 else np.full(len(w), h[0]); w = w*hw; e = np.r_[0, np.cumsum(w)]/w.sum()*(x1-x0)+x0; out = []
     for i, c in enumerate(text):
         X = (e[i]+e[i+1])/2; H = np.interp(X, cx, h); Y = np.interp(X, cx, cy); g = .06*(e[i+1]-e[i]); out.append((e[i]+g, Y-H/2, e[i+1]-g, Y+H/2))
     return out
@@ -205,14 +214,17 @@ class Page:
         f = lambda k, v: float(np.average([m[k] for m in v], weights=[m['n'] for m in v])); H = np.concatenate([m['hs'] for m in A]); xh = float(np.median(H)); up = H[(H > 1.17*xh) & (H < 1.9*xh)]
         big = [m for m in A if m['n'] >= 8]; two = lambda m: (lambda t: .1 < len(t)/len(m['hs']) < .5 and np.std(t) < .1*np.mean(t))(m['hs'][m['hs'] > 1.17*np.median(m['hs'])])
         low = N >= 25 and len(big) > 0 and np.mean([two(m) for m in big]) > .6                # строчные: в большинстве баблов буквы двух высот. По умолчанию - заглавные
-        cap = (float(np.median(up)) if low else xh); wm = [m for m in A if m['lead'] and m['rows'] > 1]; lead = float(np.clip(np.median([m['lead'] for m in wm])/cap, 1.4, 1.85)) if wm else 1.62
-        base = [r[3] for r in R if r[3] and not re.fullmatch(r'\s*([*~#]).*\1\s*', r[0])] or A; up_ = [m for m in base if m['tilt'] < .12]; base = up_ if sum(m['n'] for m in up_) > 14 else base; med = lambda k: float(np.median([k(m) for m in base for _ in range(max(1, m['n']))])); thin = med(lambda m: m['stroke']/m['cap']); g = dict(cap=cap, stroke=thin*cap, wide=f('wide', base), tilt=med(lambda m: m['tilt']))      # обычный шрифт меряем по баблам без пометок
+        sm = small_letters(A); low = low or sm is not None
+        cap = sm or (float(np.median(up)) if low else xh); tall = lambda m: max(m['cap'], m['xh']*cap/xh if m['n'] >= 6 else cap) if low and m['xh'] < 1.2*xh else m['cap']      # в коротком бабле заглавной может не быть: её высота - от строчных
+        wm = [m for m in A if m['lead'] and m['rows'] > 1]; lead = float(np.clip(np.median([m['lead'] for m in wm])/cap, 1.4, 1.85)) if wm else 1.62
+        base = [r[3] for r in R if r[3] and not re.fullmatch(r'\s*([*~#]).*\1\s*', r[0])] or A; up_ = [m for m in base if m['tilt'] < .12]; base = up_ if sum(m['n'] for m in up_) > 14 else base; med = lambda k: float(np.median([k(m) for m in base for _ in range(max(1, m['n']))])); thin = med(lambda m: m['stroke']/tall(m)); g = dict(cap=cap, stroke=thin*cap, wide=f('wide', base), tilt=med(lambda m: m['tilt']))      # обычный шрифт меряем по баблам без пометок
         hand, wide, tilt = match_hand(g); hand = G.font(T.LANG, float(hand.split(':')[1])); I = []; self.fonts = {}
         for t, B, o, M, col in R:
             t = G.norm(t, T.LANG); nm = o.get('font', 'auto'); auto = nm == 'auto'; nm = hand if auto else nm; own = nm.startswith('hand'); w = o.get('wide', wide if auto and own else 1.); sl = o.get('slant', 0. if G.upright(T.LANG) else tilt if auto and own else (lambda d: d if abs(d) > .08 else 0)(g['tilt']-own_tilt(nm))); vert = bool(o.get('vertical')) and T.LANG in G.CJK; F = self.fonts.setdefault((nm, w, sl, vert), U.Font(nm, w, sl, vert)); B = U.turn(B) if vert else B; mine = M and M['n'] >= 14 and two(M); eff = (M['cap'] if mine or low else M['xh']) if M else cap; caps = o.get('caps', not (low or mine))
             if auto and M and M['n'] > 3 and not re.search('[*~#]', t) and g['tilt'] < .09:      # пометок нет: наклон и жирность всей реплики видны по оригиналу
-                if M['tilt'] > .2: t = f'*{t}*' if M['stroke']/M['cap'] > 1.05*thin else f'~{t}~'
-                elif M['stroke']/M['cap'] > 1.25*thin: t = f'#{t}#'
+                fat = M['stroke']/tall(M)/thin; rest = [m['tilt'] for m in A if m is not M and m['n'] >= 8]; even = low and len(rest) > 1 and np.ptp(rest) < .04      # печатный шрифт: остальные баблы стоят ровно, виден и слабый наклон
+                if M['tilt'] > (.08 if even else .2): t = f'*{t}*' if fat > (1.25 if low else 1.05) else f'~{t}~'
+                elif fat > 1.25: t = f'#{t}#'
             z = (M['xh']/xh if low else eff/cap) if M and M['n'] > 4 else 1.; z = F.k*(o['cap']/cap if o.get('cap') else z if not .82 < z < 1.18 else 1.)                # крик и шёпот: реплика заметно крупнее или мельче остальных
             q = B.ink & B.mask; gap = float(T._dt(B.mask & ~B.wall)[q].min()) if q.any() else None; I.append(((G.upper(t, T.LANG) if caps else t), U.prepare(B, cap*z, o.get('air', 1.15), gap), F, z))
         self.R, self.I, self.cap, self.lead = R, I, cap, lead; self.style = f'шрифт {hand}, буквы {cap:.1f}px, шаг {lead*cap:.0f}, ширина {wide:.2f}, наклон {tilt:.2f}, ' + ('строчные' if low else 'заглавные'); return self
@@ -228,19 +240,30 @@ class Page:
     # --- звуки
     def _sfx(self, o):
         """Буквы звука на рисунке и всё, что под ними стереть: сами буквы, обводка, цветная кайма."""
-        col = NAMED.get(o.get('color', 'white'), o.get('color', 'white')); ink = sfx_mask(self.src, o['area'], col, o.get('tol', 95)); g = o.get('grow', 2+int(math.ceil(sum(q[1] for q in o.get('outline', []))))); k = cv2.dilate(ink.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2*g+1,)*2)) > 0; v = np.array(col, float)-np.mean(col)
+        col = NAMED.get(o.get('color', 'white'), o.get('color', 'white')); ink = sfx_mask(self.src, o['area'], col, o.get('tol', 95)); ink = ink | o['_tail'] if '_tail' in o else ink; g = o.get('grow', 2+int(math.ceil(sum(q[1] for q in o.get('outline', []))))); k = cv2.dilate(ink.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2*g+1,)*2)) > 0; v = np.array(col, float)-np.mean(col)
         if np.abs(v).max() > 60:                                                  # цветные буквы: убрать и кайму того же оттенка
             q = self.src.astype(np.float32); fr = ((q-q.mean(2, keepdims=True))*v.astype(np.float32)).sum(2)/float((v*v).sum()) > .22; k |= cv2.dilate((fr & (cv2.dilate(ink.astype(np.uint8), U.EL(9)) > 0)).astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
         return ink, k
 
+    def _tails(self, o):
+        """Рамка прошла по буквам: отрезанные хвосты (мелкие, того же цвета, вплотную к буквам) - тоже буквы."""
+        col = NAMED.get(o.get('color', 'white'), o.get('color', 'white')); ink = sfx_mask(self.src, o['area'], col, o.get('tol', 95))
+        if not ink.any(): return o
+        n, l, s, _ = cv2.connectedComponentsWithStats(ink.astype(np.uint8), connectivity=8); h = float(np.percentile(s[1:, 3], 80)); y, x = np.where(ink); p = int(h)+4; y0, x0 = max(0, y.min()-p), max(0, x.min()-p); q = np.s_[y0:y.max()+p+1, x0:x.max()+p+1]
+        same = (np.abs(self.src[q].astype(int)-np.array(col)).max(2) < o.get('tol', 95)).astype(np.uint8); out = (same > 0) & ~ink[q]; n, l, s, _ = cv2.connectedComponentsWithStats(out.astype(np.uint8), connectivity=8); near = cv2.dilate(ink[q].astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
+        ids = [i for i in np.setdiff1d(np.unique(l[near]), [0]) if s[i, 4] > 2]
+        if not ids or any(s[i, 3] > .45*h or s[i, 2] > .9*h or s[i, 0] == 0 or s[i, 1] == 0 or s[i, 0]+s[i, 2] == l.shape[1] or s[i, 1]+s[i, 3] == l.shape[0] for i in ids): return o      # касается рисунка или контура: рамка права
+        m = np.zeros(ink.shape, bool); m[q] = np.isin(l, ids); self.note(f"«{o['text']}»: рамка area резала буквы, хвосты добавлены"); return {**o, '_tail': m}
+
     def sounds(self, items):
-        self.S = []; items = list(items); masks = {id(o): self._sfx(o) for o in items if 'at' not in o}
+        self.S = []; items = [o if 'at' in o else self._tails(o) for o in items]; masks = {id(o): self._sfx(o) for o in items if 'at' not in o}
         for n, o in enumerate(items):
             o = dict(o); white = None
             if 'at' in o:
                 B = balloon(self.src, o['at'], o.get('tol', 26), o.get('limit')); mask, bg, ink = B.full | B.ink, B.bg, B.ink; col = o.get('color') or _color(self.src, ink, bg); raw = ink; ink = _core(self.src, ink, bg, NAMED.get(col, col)); k = (cv2.dilate(raw.astype(np.uint8), np.ones((5, 5), np.uint8)) > 0) & mask; self.clean[k] = bg
             else:
                 col = NAMED.get(o.get('color', 'white'), o.get('color', 'white')); ink, k = masks[id(items[n])]; k = k.copy()
+                if '/' in o['text']: k |= sfx_mask(self.src, o['area'], col, 150) & (cv2.dilate(ink.astype(np.uint8), U.EL(6)) > 0); k |= cv2.dilate(k.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0      # мелкие бледные буквы: стереть и слабые штрихи
                 for m in masks.values():                                          # соседний звук вплотную: стирать вместе, иначе его цвет затечёт в заливку
                     if (cv2.dilate(k.astype(np.uint8), U.EL(8))[m[1]] > 0).any(): k |= m[1]
                 err, used = T.fill_auto(self.clean, k)
@@ -248,6 +271,7 @@ class Page:
                     try: import inpaint as I; b = self.clean.copy(); b[k] = self.src[k]; self.clean[k] = I.fill(b, k)[k]; self.note(f"«{o['text']}»: рисунок под звуком дорисован нейросетью")
                     except Exception as e: self.note(f"СЛОЖНЫЙ ФОН под «{o['text']}» (ошибка {err:.0f}), нейросеть недоступна ({str(e)[:80]}): посмотри на листе, при необходимости references/handwork.md")
             col = NAMED.get(col, col)
+            if '/' in o['text']: self.S.append((o, col, ink, None, None)); continue      # надпись в несколько строк
             if ink.any():                                                         # буквы художника срослись с чем-то того же цвета (контур бабла, рамка)
                 y, x = np.where(ink); q = np.s_[max(0, y.min()-40):y.max()+41, max(0, x.min()-40):x.max()+41]; same = (np.abs(self.src[q].astype(int)-np.array(col)).max(2) < 110).astype(np.uint8); _, l = cv2.connectedComponents(same); near = cv2.dilate(ink[q].astype(np.uint8), np.ones((7, 7), np.uint8)) > 0; t = np.isin(l, np.setdiff1d(np.unique(l[near]), [0])) & ~near
                 if t.sum() > 1.5*ink.sum(): self.note(f"«{o['text']}»: в оригинале звук стоит вплотную к контуру или рисунку. Касание в результате - норма, не чинить")
@@ -260,10 +284,14 @@ class Page:
     def _draw(self, im):
         used = {}
         for n, (o, col, ink, C, M) in enumerate(self.S):
-            text = word(o['text']); orig = word(o.get('orig', '')); L = T.Lettering(self.src, np.full_like(self.src, NAMED.get(o['outline'][-1][0], o['outline'][-1][0])) if o.get('outline') else self.clean, col); fam = tuple(np.array(col)//80); kind, why = tool(ink, M); kind = o.get('style', kind); w = o.get('width', M['stroke']*(1.12 if kind in ('ink', 'marker') else 1.)); P = align(orig, text, C) if orig and len(C) == len(orig) else []
+            if C is None:
+                ys, xs = np.where(ink)
+                if not len(ys): self.note(f"«{o['text']}»: буквы оригинала не найдены - проверь area/color"); continue
+                self.note(U.sign(im, o['text'], ink, T._matte(self.src, self.clean, col)*(cv2.dilate(ink.astype(np.uint8), np.ones((3, 3), np.uint8))), col, **{a: o[a] for a in ('font', 'weight', 'caps', 'rot') if a in o})); self.view.append((xs.min()-14, ys.min()-14, xs.max()+15, ys.max()+15)); continue
+            text = phrase(o['text']); orig = word(o.get('orig', '')); L = T.Lettering(self.src, np.full_like(self.src, NAMED.get(o['outline'][-1][0], o['outline'][-1][0])) if o.get('outline') else self.clean, col); fam = tuple(np.array(col)//80); kind, why = tool(ink, M); kind = o.get('style', kind); w = o.get('width', M['stroke']*(1.12 if kind in ('ink', 'marker') else 1.)); P = align(orig, text, C) if orig and len(C) == len(orig) else []
             if not C: self.note(f'«{text}»: буквы оригинала не найдены - проверь area/color'); continue
             DRY = dict(brush=.7, ink=.5, marker=-1, pen=-1); face = None; o = dict(o)
-            if kind != 'hand' and (any(G.script(c) in G.JOINED or T.ud.combining(c) for c in text) or kind in DRY and not all(T.shape(c) or c in (o.get('shapes') or {}) for c in text)):      # букв этого письма нет среди рисованных
+            if kind != 'hand' and (any(G.script(c) in G.JOINED or T.ud.combining(c) for c in text) or kind in DRY and not all(c == ' ' or T.shape(c) or c in (o.get('shapes') or {}) for c in text)):      # букв этого письма нет среди рисованных
                 if kind in DRY: o.setdefault('dry', DRY[kind])
                 else: face = kind
                 kind = 'hand'
@@ -281,6 +309,7 @@ class Page:
             rot = o.get('rot', math.degrees(math.atan(tl)) if steep else 0); sl = o.get('slant', 0 if steep else tl)
             tot = []; shift = 0.
             for i, ch in enumerate(text):
+                if ch == ' ': continue
                 if i in anch and i and ch in '!?….' and L.A.any():
                     b0 = C[anch[i]][1]; Y, X = np.where(L.A[b0[1]:b0[3]] > .3); gp = b0[0]-(X.max() if len(X) else b0[0]); mv = min(0., .08*M['cap']+.4*w-gp) if ch != '…' else min(0., .12*M['cap']-(b0[0]-np.where(L.A[max(0, b0[1]-int(.4*M['cap'])):b0[3]+3] > .3)[1].max(initial=0)))
                     if mv < -2 and text[i-1] not in '!?': shift = round(mv)

@@ -1,6 +1,6 @@
 {
   "name": "comic-typeset",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "Clean and letter comic, manga or webtoon pages in any language. Measures the original lettering (size, weight, slant, colour) and fits dialogue and drawn sound effects to it.",
   "author": {
     "name": "PuckInside"
