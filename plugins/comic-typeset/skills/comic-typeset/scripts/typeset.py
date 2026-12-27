@@ -110,10 +110,10 @@ def fill_texture(im, mask, unknown=None, R=60, hints=None):
     a, b = ys+best[1][0], xs+best[1][1]; g = (a >= 0) & (b >= 0) & (a < H) & (b < W); g[g] = ~un[a[g], b[g]]; im[ys[g], xs[g]] = im[a[g], b[g]]
     return best[0]
 
-def fill_auto(im, mask, tile=26):
+def fill_auto(im, mask, tile=26, avoid=None):
     """Восстановить фон под надписью. Маска режется на участки, способ для каждого выбирается проверкой
-    на известной полоске рядом. -> (средняя ошибка, {способ: сколько раз})"""
-    BAD = (255, 0, 255); src = im.copy(); un = mask.copy(); src[un] = BAD; used, errs, hints = {}, [], []; ways = {'smooth': fill_smooth}; K = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (11, 11))
+    на известной полоске рядом. avoid - линии рисунка цвета букв, которых касается надпись: их цвет в заливку не брать. -> (средняя ошибка, {способ: сколько раз})"""
+    BAD = (255, 0, 255); src = im.copy(); un = mask.copy() if avoid is None else mask | avoid; src[un] = BAD; used, errs, hints = {}, [], []; ways = {'smooth': fill_smooth}; K = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (11, 11))
     for ax in 'hv':
         for s in (-.6, -.4, -.25, -.12, -.05, 0, .05, .12, .25, .4, .6): ways[f'{ax}{s:+}'] = lambda i, m, u, a=ax, q=s: fill_along(i, m, q, a, u)
     def local(m):

@@ -35,4 +35,4 @@ PAGES = {
 
 for n, page in PAGES.items():
     if sys.argv[1:] and n not in sys.argv[1:]: continue
-    run(os.path.join(HERE, f'ep06_p{n}_original.jpg'), out=os.path.join(OUT, f'ep06_p{n}'), lang='ru', noise=None, **page)
+    run(os.path.join(HERE, f'ep06_p{n}_original.jpg'), out=os.path.join(OUT, f'ep06_p{n}'), lang='ru', noise=None, draw=True, **page)

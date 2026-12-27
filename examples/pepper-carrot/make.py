@@ -14,7 +14,7 @@ WORDS = {'ru': ('ГЛЫК', 'ТЬФУУ!', 'СССПЛЮХ', 'МММ'), 'ja': ('
 
 for lang, (gulp, spit, splat, mmm) in WORDS.items():
     if sys.argv[1:] and lang not in sys.argv[1:]: continue
-    run(os.path.join(HERE, 'page_original.jpg'), out=os.path.join(OUT, 'page'), lang=lang, noise=None, sfx=[
+    run(os.path.join(HERE, 'page_original.jpg'), out=os.path.join(OUT, 'page'), lang=lang, noise=None, draw=True, sfx=[
         sound(gulp, 'Gulp', (452, 990, 541, 1047), RED), sound(gulp, 'Gulp', (476, 1047, 547, 1090), RED, seed=3),
         sound(gulp, 'Gulp', (1010, 900, 1088, 952), BLUE), sound(gulp, 'Gulp', (1012, 953, 1086, 1000), BLUE, seed=3),
         sound(gulp, 'Gulp', (1235, 884, 1332, 946), SAND), sound(gulp, 'Gulp', (1260, 947, 1334, 994), SAND, seed=3),

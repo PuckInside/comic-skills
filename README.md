@@ -19,7 +19,7 @@ Claude reads the page and translates it. A script erases the original text<br>an
 | Skill | What it does |
 |---|---|
 | **comic-translator** | Translates between any languages Claude knows. Keeps character voices, slang, swearing, accents, jokes and sound effects. Ends with a glossary, so the next chat keeps the same names and style. |
-| **comic-typeset** | Erases the original text and letters the new one. Measures size, weight, slant and colour from the original. Redraws hand-drawn sound effects. |
+| **comic-typeset** | Erases the original text and letters the new one. Measures size, weight, slant and colour from the original. Replaces sound effects with a font that follows the original place, angle, size and outline; draws them in the artist’s manner if you ask. |
 
 They work together or separately: take only the translation, or bring your own text.
 
@@ -96,7 +96,9 @@ Dialogue, shouts and a sound effect on one page: original on the left, translati
 
 ### Sound effects
 
-Manner, stroke width, height, colour and position come from the original. Brush letters are assembled from the artist’s own strokes; even marker letters are drawn with a line of the same width.
+By default a sound is erased and lettered with a font: place, angle, height, slant, stroke width, colour and outline come from the original. This is quicker and uses fewer tokens.
+
+Ask to “draw the sounds like the original”, and Claude tries to repeat the artist’s manner. This takes longer, and on complex art it can come out worse than the font. The examples below were made this way. Brush letters are assembled from the artist’s own strokes; even marker letters are drawn with a line of the same width.
 
 ![Sound effects before and after](docs/sounds.jpg)
 
@@ -187,7 +189,7 @@ from page import run
 run('page.jpg', out='01', lang='es',
     text=[('EDWARD, ¡PEDISTE DIEZ MINUTOS!', (520, 650)),
           ('Querido diario...', (660, 480), dict(font='caveat:600'))],
-    sfx=[dict(text='¡TOC!', orig='PICK!', style='brush',
+    sfx=[dict(text='¡TOC!', orig='PICK!',
               area=(727, 372, 838, 441), color='white')])
 ```
 
@@ -217,6 +219,7 @@ The main rule is **match the original**. If the artist’s sound effect breaks t
 - In semi-transparent painted balloons, the original text may not be erased completely.
 - Small text in the artwork (boards, signs) is translated only if you ask.
 - On Japanese, Korean and Chinese originals, the letter size is not measured: Claude sets it from the height of the characters. All examples above start from English.
+- Drawing sounds in the artist’s manner is an extra on request and does not always work out.
 - Drawn sound styles exist for Latin and Cyrillic. Other scripts use a font with a similar brush.
 - Restored background is the network’s guess, not the artist’s drawing.
 - The translations in the examples were made by AI and not checked by native speakers.

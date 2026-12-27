@@ -1,6 +1,6 @@
 {
   "name": "comic-translator",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "Literary translation of comics, manga and fiction from any language into any language: character voice, slang, accents, jokes, sound effects and a glossary that carries over between sessions.",
   "author": {
     "name": "PuckInside"

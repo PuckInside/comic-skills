@@ -4,7 +4,7 @@ import os, sys, math, re
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np, cv2
 from PIL import Image, ImageColor, ImageDraw
-import typeset as T, bubble as U, lang as G, mark as M_, strokes as K_
+import typeset as T, bubble as U, lang as G, mark as M_, strokes as K_, fontsound as F_
 
 SAME = dict(zip('ABCEHKMOPTX3', 'АВСЕНКМОРТХЗ')); SAME.update({c: c for c in '!?.-,…'}); T.G['…'] = (.62, [('d', [(.08+.22*i, .9), (.03+.22*i, 1.)]) for i in range(3)])
 def word(s): return G.upper(s.replace(' ', ''), T.LANG).replace('...', '…')      # одинаковые на вид
@@ -179,6 +179,7 @@ def inside(im, ink, color, ring, tol=95):
 def hue(o):
     """Цвет, записанный как '#8a3f3f' или 'red', - в числа, чтобы дальше считалось одинаково."""
     c = o.get('color')
+    if isinstance(c, list): a, *m = [hue(dict(color=q))['color'] for q in c]; return dict(o, color=a, _more=[NAMED.get(q, q) for q in m])      # растяжка цвета: перечислены все
     if not isinstance(c, str) or c in NAMED: return o
     try: return dict(o, color=ImageColor.getrgb(c)[:3])
     except ValueError: raise ValueError(f"color={c!r}: нужно имя цвета, '#rrggbb' или (r, g, b)") from None
@@ -293,7 +294,7 @@ class Page:
             try:
                 a, self.k = E.enhance(self.src, noise, scale); part, loss = E.tone_loss(self.src, a, self.k); self.log.append(f'waifu2x: шум {noise}, масштаб x{self.k}, {a.shape[1]}x{a.shape[0]}' + (f'. РАСТР СГЛАДИЛСЯ на {loss:.0%}: повтори с noise=1' if part > .02 and loss > .25 else '')); self.src = a
             except Exception as e: self.log.append(f'waifu2x не сработал ({e}): страница обработана без улучшения')
-        self.clean = self.src.copy(); self.bank = {}; self.view = []; self.top = []
+        self.clean = self.src.copy(); self.bank = {}; self.view = []; self.top = []; self.draw = False; self.keen = {}; self.cutn = 0; self.look = []; self.balloons = []
     def note(self, *a): self.log.append(' '.join(map(str, a)))
 
     # --- реплики
@@ -377,21 +378,22 @@ class Page:
             B.ink = B.ink | f | u; mine |= cv2.dilate((f | u).astype(np.uint8), np.ones((5, 5), np.uint8)) > 0
 
     def _set(self, im):
-        S, k = U.fit_page(self.I, self.cap, self.lead); self.note(f'реплики x{len(S)}: {self.style}; общий размер {k:.0%}, неполных баблов {sum(r[1].cut for r in self.R)}')
+        n0 = len(self.view); S, k = U.fit_page(self.I, self.cap, self.lead); self.note(f'реплики x{len(S)}: {self.style}; общий размер {k:.0%}, неполных баблов {sum(r[1].cut for r in self.R)}')
         for r, (t, B, F, z), (t0, _, o, M, col) in zip(S, self.I, self.R):
             U.draw(im, r, F, NAMED.get(o.get('color', col), o.get('color', col)), o.get('outline') or ()); s = ' / '.join(U.plain(w) for w in r['lines'])
             if not r['ok']: self.note(f"ТЕСНО: {s}  (зазор {r['gap']:.0f}px, нужно {B.need:.0f})")
             elif r['cap'] < .9*k*self.cap*z: self.note(f"мельче остальных ({r['cap']/self.cap/z:.0%}): {s}")
-            y, x = np.where(getattr(B, 'src', B).mask); self.view.append((x.min()-6, y.min()-6, x.max()+7, y.max()+7))
+            y, x = np.where(getattr(B, 'src', B).mask); self.view.append((x.min()-6, y.min()-6, x.max()+7, y.max()+7)); r['ok'] and r['cap'] >= .9*k*self.cap*z or self.look.append(self.view[-1])
+        self.balloons = self.view[n0:]
 
     # --- звуки
     def _sfx(self, o):
         """Буквы звука на рисунке и всё, что под ними стереть: сами буквы, обводка, цветная кайма."""
-        col = NAMED.get(o.get('color', 'white'), o.get('color', 'white')); ink = sfx_mask(self.src, o['area'], col, o.get('tol', 95)); ink = ink | o['_tail'] if '_tail' in o else ink; ink = lit(self.src, ink, col, o['area'], o.get('tol', 95)) if o.get('outline') else ink; g = o.get('grow', 2+int(math.ceil(sum(q[1] for q in o.get('outline', []))))); k = cv2.dilate(ink.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2*g+1,)*2)) > 0; v = np.array(col, float)-np.mean(col)
+        col = NAMED.get(o.get('color', 'white'), o.get('color', 'white')); ink = np.any([sfx_mask(self.src, o['area'], c, o.get('tol', 95)) for c in (col, *o.get('_more', ()))], 0); ink = ink | o['_tail'] if '_tail' in o else ink; ink = o['_in'] if '_in' in o else self._own(o, ink, col) if o.get('_type') and o.get('outline') else lit(self.src, ink, col, o['area'], o.get('tol', 95)) if o.get('outline') else ink; g = o.get('grow', 2+int(math.ceil(sum(q[1] for q in o.get('outline', []))))); k = cv2.dilate(ink.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2*g+1,)*2)) > 0; v = np.array(col, float)-np.mean(col)
         if np.abs(v).max() > 60:                                                  # цветные буквы: убрать и кайму того же оттенка
             q = self.src.astype(np.float32); fr = ((q-q.mean(2, keepdims=True))*v.astype(np.float32)).sum(2)/float((v*v).sum()) > .22; k |= cv2.dilate((fr & (cv2.dilate(ink.astype(np.uint8), U.EL(9)) > 0)).astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
         if o.get('outline') and 'grow' not in o:                                  # настоящая ширина обводки: до какого расстояния от букв вокруг в основном её цвет
-            R_ = [np.array(c) for c, _ in rings(o['outline'])]; let = inside(self.src, ink, col, R_[-1]); y, x = np.where(let); q = np.s_[max(0, y.min()-30):y.max()+31, max(0, x.min()-30):x.max()+31]; d = cv2.distanceTransform((~let[q]).astype(np.uint8), cv2.DIST_L2, 5); dark = np.min([np.abs(self.src[q].astype(int)-c).max(2) for c in R_], 0); said = sum(w for _, w in o['outline']); real = 0; far = dark[(d > 3*said+6) & (d < 3*said+18)]; tol = min(110, max(30, .6*np.percentile(far, 25))) if len(far) > 50 else 110      # рисунок вокруг близок к цвету обводки: различать строже
+            R_ = [np.array(c) for c, _ in rings(o['outline'])]; let = ink if '_in' in o else inside(self.src, ink, col, R_[-1]); y, x = np.where(let); q = np.s_[max(0, y.min()-30):y.max()+31, max(0, x.min()-30):x.max()+31]; d = cv2.distanceTransform((~let[q]).astype(np.uint8), cv2.DIST_L2, 5); dark = np.min([np.abs(self.src[q].astype(int)-c).max(2) for c in R_], 0); said = sum(w for _, w in o['outline']); real = 0; far = dark[(d > 3*said+6) & (d < 3*said+18)]; tol = min(110, max(30, .6*np.percentile(far, 25))) if len(far) > 50 else 110      # рисунок вокруг близок к цвету обводки: различать строже
             for r in range(1, int(3*said)+6):
                 m = (d > r-.5) & (d <= r+.5) & ~ink[q]
                 if m.sum() < 20 or r > 2 and (dark[m] < tol).mean() < .55: break
@@ -404,6 +406,13 @@ class Page:
             z = np.zeros(k.shape, np.uint8); q = np.array(q, float); q = np.array([(q[0], q[1]), (q[2], q[1]), (q[2], q[3]), (q[0], q[3])]) if q.ndim == 1 else q; cv2.fillPoly(z, [q.astype(np.int32)], 1); k = k | (z > 0)
         return ink, k
 
+    def _own(self, o, ink, col):
+        """Буквы с обводкой без рисунка того же цвета вокруг: он не стирается и не мешает измерять."""
+        a = lit(self.src, ink, col, o['area'], o.get('tol', 95)); let = inside(self.src, a, col, NAMED.get(o['outline'][-1][0], o['outline'][-1][0])); core = thick(let)
+        if core.sum() > .75*a.sum() or core.sum() < .15*a.sum(): return a
+        near = cv2.dilate(core.astype(np.uint8), U.EL(max(3, round(.6*F_.wide(core))))) > 0; n, l, s, _ = cv2.connectedComponentsWithStats((let & ~near).astype(np.uint8), connectivity=8)      # к сердцевине - её тонкие хвосты, но не штриховка
+        return let & near | np.isin(l, [i for i in range(1, n) if s[i, 4] < .06*core.sum() and (cv2.dilate((l == i).astype(np.uint8), np.ones((3, 3), np.uint8))[near] > 0).any()])
+
     def _tails(self, o):
         """Рамка прошла по буквам: отрезанные хвосты (мелкие, того же цвета, вплотную к буквам) - тоже буквы."""
         col = NAMED.get(o.get('color', 'white'), o.get('color', 'white')); ink = sfx_mask(self.src, o['area'], col, o.get('tol', 95))
@@ -413,14 +422,45 @@ class Page:
         ids = [i for i in np.setdiff1d(np.unique(l[near]), [0]) if s[i, 4] > 2]
         ids = [i for i in ids if s[i, 3] <= .65*h and s[i, 2] <= .9*h and s[i, 0] > 0 and s[i, 1] > 0 and s[i, 0]+s[i, 2] < l.shape[1] and s[i, 1]+s[i, 3] < l.shape[0]]      # крупное - рисунок или контур, его буква только касается
         if not ids: return o
-        m = np.zeros(ink.shape, bool); m[q] = np.isin(l, ids); self.note(f"«{o['text']}»: рамка area резала буквы, хвосты добавлены"); return {**o, '_tail': m}
+        m = np.zeros(ink.shape, bool); m[q] = np.isin(l, ids); self.cutn += 1; return {**o, '_tail': m}
+
+    def _sharp(self, o, col):
+        """Рваные, острые буквы или ровные: решают вместе все звуки этого цвета, чтобы шрифт на странице был один."""
+        k = tuple(np.array(col)//40)
+        if k not in self.keen:
+            V = []
+            for q, c, ink, *_ in self.S:
+                if not q.get('_type') or tuple(np.array(c)//40) != k or not ink.any(): continue
+                _, l, s, _ = cv2.connectedComponentsWithStats(ink.astype(np.uint8), connectivity=8); W = [(l == i, (int(s[i, 0]), int(s[i, 1]), int(s[i, 0]+s[i, 2]), int(s[i, 1]+s[i, 3]))) for i in np.argsort(-s[1:, 4])[:6]+1 if s[i, 4] > 12]; w = F_.wide(ink); V.append((K_.rough(W, ink.astype(np.float32), w), ink.sum()))
+            self.keen[k] = bool(V) and float(np.average([v for v, _ in V], weights=[a for _, a in V])) > .1
+        return self.keen[k]
+
+    def _rings(self, items):
+        """Звуки шрифтом, у которых обводка не указана: найти её на странице. Одна на все звуки того же цвета, ширина - по толщине букв."""
+        V = {}
+        for i, o in enumerate(items):
+            if not o['_type'] or 'outline' in o or 'at' in o: continue
+            col = NAMED.get(o.get('color', 'white'), o.get('color', 'white')); h = F_.halo(self.src, sfx_mask(self.src, o['area'], col, o.get('tol', 95)), o['area'])
+            if h: items[i] = dict(o, outline=[(h[0], h[1])], _in=h[2]); continue
+            ink = np.any([sfx_mask(self.src, o['area'], c, o.get('tol', 95)) for c in (col, *o.get('_more', ()))], 0) | o.get('_tail', False)
+            if ink.any():
+                w = F_.edge(self.src, ink, col)
+                if np.ptp(col) < 30 and not o.get('_more'):                           # чёрные или белые буквы среди такого же рисунка: взять только те, что обведены противоположным цветом
+                    let = thick(inside(self.src, ink, col, (255, 255, 255) if np.mean(col) < 128 else (0, 0, 0))); e = F_.edge(self.src, let, col) if let.sum() < .8*ink.sum() else []; w, ink = (e, let) if e else (w, ink)
+                V.setdefault(tuple(np.array(col)//40), []).append((i, w, F_.wide(ink), float(ink.sum())))
+        for g in V.values():
+            hit = [(w[0], t, a) for _, w, t, a in g if w]
+            if not hit or sum(a for *_, a in hit) < .35*sum(v[3] for v in g): continue
+            c = tuple(int(v) for v in np.median([w[0] for w, *_ in hit], 0)); k = float(np.clip(np.median([w[1]/t for w, t, _ in hit]), .12, .6))
+            for i, w, t, _ in g: items[i] = dict(items[i], outline=[(c, float(np.clip(k*t, 1.5, 12)))])
+        return items
 
     def _over(self, o, ink):
         """Баблы, которые в оригинале лежат поверх этого звука."""
         g = [f for full, f in self.top if (ink & full).sum() < .15*max(1, ink.sum())]; return np.any(g, 0) if g else None
 
     def sounds(self, items):
-        self.S = []; items = [hue(o) for o in items]; items = [dict(o, _sign='/' in o['text'] or o.get('style') == 'sign' or 'style' not in o and 'at' not in o and ('font' in o or len(o['text'].split()) > 2)) for o in items]; items = [o if 'at' in o else self._tails(o) for o in items]; masks = {id(o): self._sfx(o) for o in items if 'at' not in o}
+        self.S = []; items = [hue(o) for o in items]; items = [dict(o, _sign='/' in o['text'] or o.get('style') == 'sign' or 'style' not in o and 'at' not in o and ('font' in o or len(o['text'].split()) > 2)) for o in items]; items = [dict(o, _type=not o['_sign'] and 'style' not in o and not o.get('draw', self.draw)) for o in items]; items = self._rings([o if 'at' in o else self._tails(o) for o in items]); masks = {id(o): self._sfx(o) for o in items if 'at' not in o}
         flat = [o for o in items if 'at' not in o and o.get('inpaint', True)]; big = sum(masks[id(o)][1].sum() for o in flat) > max(30000, .04*self.src.shape[0]*self.src.shape[1]); hard = [o for o in flat if big or o.get('inpaint') is True]; hid = {id(o) for o in hard}; done = np.zeros(self.src.shape[:2], bool)
         if hard:                                                                  # сложный рисунок под многими звуками: стереть все за один проход нейросети
             for o in hard:                                                         # бледная кайма цветного мазка: не стереть - нейросеть размажет её обратно
@@ -439,7 +479,7 @@ class Page:
                 for m in masks.values():                                          # соседний звук вплотную: стирать вместе, иначе его цвет затечёт в заливку
                     if (cv2.dilate(k.astype(np.uint8), U.EL(8))[m[1]] > 0).any(): k |= m[1]
                 g = self._over(o, ink); k &= ~g if g is not None else True
-                k &= ~done; err, used = T.fill_auto(self.clean, k) if k.sum() > 20 and not (hot and done.any()) else (0, {})
+                k &= ~done; av = (cv2.dilate(k.astype(np.uint8), U.EL(5)) > 0) & ~k & (np.abs(self.src.astype(int)-np.array(col)).max(2) < 110); err, used = T.fill_auto(self.clean, k, avoid=av if av.sum() < .6*k.sum() else None) if k.sum() > 20 and not (hot and done.any()) else (0, {})
                 if hot and done.any(): pass
                 elif err > 8 and o.get('inpaint', True) or o.get('inpaint') is True:
                     try: import inpaint as I; b = self.clean.copy(); b[k] = self.src[k]; self.clean[k] = I.fill(b, k)[k]; self.note(f"«{o['text']}»: рисунок под звуком дорисован нейросетью")
@@ -448,8 +488,9 @@ class Page:
             if o['_sign']: self.S.append((o, col, ink, None, None)); continue      # надпись в несколько строк
             if ink.any():                                                         # буквы художника срослись с чем-то того же цвета (контур бабла, рамка)
                 y, x = np.where(ink); q = np.s_[max(0, y.min()-40):y.max()+41, max(0, x.min()-40):x.max()+41]; same = (np.abs(self.src[q].astype(int)-np.array(col)).max(2) < 110).astype(np.uint8); _, l = cv2.connectedComponents(same); near = cv2.dilate(ink[q].astype(np.uint8), np.ones((7, 7), np.uint8)) > 0; t = np.isin(l, np.setdiff1d(np.unique(l[near]), [0])) & ~near
-                if t.sum() > 1.5*ink.sum(): self.note(f"«{o['text']}»: в оригинале звук стоит вплотную к контуру или рисунку. Касание в результате - норма, не чинить")
-            if o.get('outline'): ink = thick(inside(self.src, ink, col, NAMED.get(o['outline'][-1][0], o['outline'][-1][0])))
+                if not o['_type'] and t.sum() > 1.5*ink.sum(): self.note(f"«{o['text']}»: в оригинале звук стоит вплотную к контуру или рисунку. Касание в результате - норма, не чинить")
+            if o.get('outline') and '_in' not in o: ink = thick(inside(self.src, ink, col, NAMED.get(o['outline'][-1][0], o['outline'][-1][0])))
+            if o['_type']: self.S.append((o, col, ink, None, None)); continue      # слово целиком шрифтом
             orig = word(o.get('orig', '')); M = metrics(ink, T._matte(self.src, self.clean, col)) or dict(cap=30, stroke=4, tilt=0, wide=.8); C, ok = cells(ink, orig, M['tilt']); self.S.append((o, col, ink, C, M))
             if orig and len(C) == len(orig):
                 for ch, (m, b), good in zip(orig, C, ok):
@@ -495,11 +536,20 @@ class Page:
             if g is not None: im[g] = was[g]
         return im
 
+    def tight(self, o, wide):
+        """Слово шире найденных букв: либо перевод длинный, либо буквы оригинала нашлись не все."""
+        if wide < 1.7: return
+        n = lambda t: len(re.sub(r'\s', '', t)); t = phrase(o['text']); r = o.get('orig') or ''
+        self.note(f"ДЛИННО: «{t}» длиннее места в {wide:.1f} раза, возьми слово короче" if not r or n(t) > n(r) else f"«{t}»: у оригинала видна только часть букв. На листе звук стоит верно - так и оставить; остались старые буквы - второй цвет в color или шире area")
+
     def _draw_one(self, im, n, S_, used):
         for o, col, ink, C, M in [S_]:
             if C is None:
                 ys, xs = np.where(ink)
                 if not len(ys): self.note(f"«{o['text']}»: буквы оригинала не найдены - проверь area/color"); continue
+                if o['_type']:
+                    A, how, wide = F_.draw(im, self.src, phrase(o['text']), ink, col, o.get('outline', ()), phrase(o.get('orig', '')), o.get('rot'), o.get('size', 1.), o.get('slant'), o.get('face'), o.get('weight'), self._sharp(o, col), '_in' in o or bool(o.get('_more')))
+                    ys, xs = np.where((A > .1) | ink); self.view.append((xs.min()-8, ys.min()-8, xs.max()+9, ys.max()+9)); self.note(f"звук «{phrase(o['text'])}»: {how}"+(f", обводка {o['outline'][-1][1]:.0f}px" if o.get('outline') else '')); self.tight(o, wide); continue
                 self.note(U.sign(im, o['text'], ink, T._matte(self.src, np.full_like(self.src, o['outline'][-1][0]) if o.get('outline') else self.clean, col)*(cv2.dilate(ink.astype(np.uint8), np.ones((3, 3), np.uint8))), col, **{a: o[a] for a in ('font', 'weight', 'caps', 'rot', 'size', 'outline', 'slant') if a in o})); self.view.append((xs.min()-14, ys.min()-14, xs.max()+15, ys.max()+15)); continue
             text = phrase(o['text']); orig = word(o.get('orig', '')); L = T.Lettering(self.src, np.full_like(self.src, NAMED.get(o['outline'][-1][0], o['outline'][-1][0])) if o.get('outline') else self.clean, col); fam = tuple(np.array(col)//80); kind, why = tool(ink, M); kind = o.get('style', kind); w = o.get('width', M['stroke']*(1.12 if kind in ('ink', 'marker') else 1.)); P = roomy(align(orig, text, C)[:10], len(text), len(C)) if orig and len(C) == len(orig) else []
             if not C: self.note(f'«{text}»: буквы оригинала не найдены - проверь area/color'); continue
@@ -575,9 +625,10 @@ class Page:
     def sheet(self, im, path, lost=(), cell=500, cols=3):
         """Лист проверки: слева оригинал, справа результат. Внизу вся страница: пропущенное видно только там."""
         T_ = []
-        for b in self.view:
+        V = sorted((b for b in self.view if b not in self.balloons or b in self.look), key=lambda b: -(b[2]-b[0])*(b[3]-b[1])); more = len(V)-9; V = V[:9]      # реплики без замечаний видны на общем виде
+        for b in V:
             H, W = im.shape[:2]; x0, y0, x1, y1 = max(0, int(b[0])), max(0, int(b[1])), min(W, int(b[2])), min(H, int(b[3])); k = min(cell/2/(x1-x0), 230/(y1-y0), 4.); z = lambda a: cv2.resize(a[y0:y1, x0:x1], (max(1, int((x1-x0)*k)), max(1, int((y1-y0)*k))), interpolation=cv2.INTER_CUBIC if k > 1 else cv2.INTER_AREA); T_.append(np.hstack([z(self.src), np.full((max(1, int((y1-y0)*k)), 4, 3), (220, 0, 0), np.uint8), z(im)]))
-        T_.sort(key=lambda a: -a.shape[0]); rows = [T_[i:i+cols] for i in range(0, len(T_), cols)]; out = np.full((sum(max(a.shape[0] for a in r)+8 for r in rows) or 10, cols*(cell+14), 3), 60, np.uint8); y = 0
+        T_.sort(key=lambda a: -a.shape[0]); rows = [T_[i:i+cols] for i in range(0, len(T_), cols)]; out = np.full((sum(max(a.shape[0] for a in r)+8 for r in rows) or 1, cols*(cell+14), 3), 60, np.uint8); y = 0
         for r in rows:
             x = 0
             for a in r: out[y:y+a.shape[0], x:x+a.shape[1]] = a; x += cell+14
@@ -592,15 +643,17 @@ def _zoomed(o, k):
     f = lambda v: tuple(f(q) for q in v) if isinstance(v, (tuple, list)) else v*k if isinstance(v, (int, float)) else v
     return {a: (f(b) if a in ('at', 'area', 'limit', 'center', 'cap', 'width', 'boxes', 'grow', 'erase', 'wipe', 'by') else [(c, w*k) for c, w in b] if a == 'outline' else b) for a, b in o.items()}
 
-def run(src, text=(), sfx=(), out=None, sheet=True, noise=3, scale=None, lang=None, credit=None, label=True, why='', fix=(), **page):
+def run(src, text=(), sfx=(), out=None, sheet=True, noise=3, scale=None, lang=None, credit=None, label=True, why='', fix=(), draw=False, **page):
     """src - страница; text=[(реплика, точка в бабле[, {опции}])]; sfx=[dict(text, orig, at=точка | area=бокс/многоугольник, color)];
     noise - шумоподавление waifu2x 0..3 или None (не трогать); scale - 1 или 2, по умолчанию 2 только для мелких страниц;
     lang - язык перевода ('ru', 'en', 'pt-BR', 'zh-TW'...), по умолчанию определяется по буквам; credit - имя переводчика, если текст не от Claude;
-    label=False, why='причина' - без видимой плашки: только по прямой просьбе пользователя и с причиной из SKILL.md. Без why плашка остаётся;
-    fix=[dict(area, do='keep'|'paint'|'inpaint'|'clone', why)] или функция f(P) - исключения: правка одного места после стирания, до букв, см. SKILL.md;
+    label=False, why='причина' - без видимой плашки: только по прямой просьбе пользователя и с причиной из references/label.md. Без why плашка остаётся;
+    fix=[dict(area, do='keep'|'paint'|'inpaint'|'clone', why)] или функция f(P) - исключения: правка одного места после стирания, до букв, см. references/exceptions.md;
+    draw=True - рисовать звуки в манере автора (только по просьбе пользователя); по умолчанию звук набирается шрифтом в месте оригинала;
+    sfx: areas=[...] вместо area - одно слово в нескольких местах;
     page - общие настройки реплик: font, caps, cap, air, tol, wide, slant, outline, vertical.
     В тексте реплики: *жирный наклонный*, ~наклонный~, #жирный#, / - свой перенос."""
-    out = out or os.path.splitext(os.path.basename(src))[0]; T.LANG = G.code(lang) if lang else G.detect([t[0] for t in text]+[o['text'] for o in sfx]); T.MISSED.clear(); P = Page(src, noise, scale); k = P.k; clear = lambda o: {**o, 'outline': rings(o['outline'])} if 'outline' in o else o; sfx = [clear(o) for o in sfx]; text = [(*t[:2], clear(t[2])) if len(t) > 2 else t for t in text]; page = clear(page)
+    out = out or os.path.splitext(os.path.basename(src))[0]; T.LANG = G.code(lang) if lang else G.detect([t[0] for t in text]+[o['text'] for o in sfx]); T.MISSED.clear(); P = Page(src, noise, scale); P.draw = draw; k = P.k; sfx = [q for o in sfx for q in ([{**{a: b for a, b in o.items() if a != 'areas'}, **(z if isinstance(z, dict) else dict(area=z))} for z in o['areas']] if 'areas' in o else [o])]; clear = lambda o: {**o, 'outline': rings(o['outline'])} if 'outline' in o else o; sfx = [clear(o) for o in sfx]; text = [(*t[:2], clear(t[2])) if len(t) > 2 else t for t in text]; page = clear(page)
     if k != 1: sfx = [_zoomed(o, k) for o in sfx]; text = [(t[0], (t[1][0]*k, t[1][1]*k), _zoomed(t[2] if len(t) > 2 else {}, k)) for t in text]; page = _zoomed(page, k); fix = [q if callable(q) else _zoomed(q, k) for q in fix]
     if sfx: P.top = [(f if f.sum() < .7*B.full.sum() else B.full, f) for B, f in ((B, front(P.src, B)) for B in (balloon(P.src, t[1], (t[2] if len(t) > 2 else {}).get('tol', 26), (t[2] if len(t) > 2 else {}).get('limit')) for t in text))]
     P.sounds(list(sfx)); P.texts(list(text), **page) if text else None; P.fixes(fix); im = P.clean.copy(); P._set(im) if text else None; P._draw(im)
@@ -609,7 +662,7 @@ def run(src, text=(), sfx=(), out=None, sheet=True, noise=3, scale=None, lang=No
     off = label is False and len(str(why).strip()) >= 8
     if not off: M_.put(im, P.view, T.LANG, credit)
     if off: P.note(f'плашка убрана по просьбе пользователя ({why}); запись об ИИ в данных файла осталась')
-    elif not label: P.note('плашка оставлена: для label=False нужна причина в why, см. раздел о плашке в SKILL.md')
+    elif not label: P.note('плашка оставлена: для label=False нужна причина в why, см. references/label.md')
     T.save(P.clean, f'{out}_clean.png', P.meta); T.save(im, f'{out}_{T.LANG}.png', M_.tag(P.meta, credit))
     lost = P.missed(sfx) if sfx else []
     if lost: P.note(f'НЕ ОБВЕДЕНО, похоже на звук ({len(lost)}): '+', '.join(str(tuple(int(round(q/k)) for q in b)) for b in lost[:12])+'. Красные рамки на общем виде: звук – добавить в sfx, рисунок – оставить')

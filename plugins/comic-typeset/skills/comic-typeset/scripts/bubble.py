@@ -593,7 +593,7 @@ def fit_page(items, cap, lead, floor=.86, low=.74):
     просторно почти всем; единичный тесный бабл уменьшается сам и не тянет за собой страницу."""
     T_ = [parse(t) for t, *_ in items]; memo = {}
     def one(i, k):
-        if (i, k) not in memo: t, B, F, z = items[i]; memo[i, k] = fit(T_[i], B, F, cap*k*z, (F.step or lead)*cap*k*z)
+        if (i, k) not in memo: t, B, F, z = items[i]; memo[i, k] = fit(T_[i], B, F, cap*k*z, (F.step or (lead if z < 1.3*F.k else min(lead, 1.35)))*cap*k*z)
         return memo[i, k]
     S = [round(s, 2) for s in np.arange(1, floor-.001, -.03)]; k = S[-1]
     V = [i for i, q in enumerate(items) if q[3] < 1.3*q[2].k] or range(len(items))      # крик крупнее остальных страницу не уменьшает
@@ -601,10 +601,10 @@ def fit_page(items, cap, lead, floor=.86, low=.74):
         if sum(one(i, s)['ok'] for i in V) >= len(V)-max(1, .15*len(V)): k = s; break
     out = []
     for i in range(len(items)):
-        r = one(i, k); s = k
+        r = one(i, k); s = k; end = low if i in V else .5                            # крик крупнее соседей: ему есть куда уменьшаться
         for z in (s-.03, s-.06, s-.09):                                         # чуть мельче, если разбивка от этого заметно лучше
             if z >= low and r['q'] > .3 and one(i, round(z, 2))['ok'] and one(i, round(z, 2))['q']+3*(s-z) < r['q']-.12: r = one(i, round(z, 2)); break
-        while not r['ok'] and s-.03 >= low: s = round(s-.03, 2); n = one(i, s); r = n if n['ok'] or n['gap'] > r['gap']+.4 else r
+        while not r['ok'] and s-.03 >= end: s = round(s-.03, 2); n = one(i, s); n = n if i in V else {**n, 'ok': n['gap'] >= .4*items[i][1].need*s}; r = n if n['ok'] or n['gap'] > r['gap']+.4 else r
         out.append(r)
     return out, k
 
@@ -689,11 +689,11 @@ def sound(im, text, C, M, color, dry=.35, seed=1, weight=None, slant=None, jitte
 
 def sign(im, text, ink, alpha, color, font=None, weight=None, caps=None, rot=None, size=1., outline=(), slant=None):
     """Надпись на предмете (бирка, вывеска, лента, записка): одна строка или несколько через '/'. Наклон, место, размер и толщина каждой строки - с оригинала.
-    ink - буквы оригинала, alpha - они же в градациях; rot - наклон в градусах, если он найден неверно (плюс - правый край выше); outline - кольца [(цвет, ширина)] от внешнего к внутреннему; slant - курсив: .2 - верх букв вправо на пятую часть высоты."""
+    ink - буквы оригинала, alpha - они же в градациях; rot - наклон в градусах, если он найден неверно (плюс - правый край ниже, как у звуков); outline - кольца [(цвет, ширина)] от внешнего к внутреннему; slant - курсив: .2 - верх букв вправо на пятую часть высоты."""
     import page as P
     L = [' '.join(t.split()) for t in text.split('/')]; n = len(L); Y, X = np.where(ink); c0 = np.array([X.mean(), Y.mean()]); p = np.c_[X, Y]-c0; r0 = float(np.hypot(*p.T).max())
     def prof(a): v = p[:, 1]*math.cos(a)+p[:, 0]*math.sin(a); h = np.histogram(v, np.arange(-r0-1, r0+2, 1.))[0].astype(float); return float((h*h).sum())
-    A = np.radians(np.arange(-45, 45.1, .5) if n > 1 else np.arange(-89, 90, .5)); a = math.radians(rot) if rot is not None else float(A[np.argmax([prof(q) for q in A])])      # строки видны полосами под верным углом
+    A = np.radians(np.arange(-45, 45.1, .5) if n > 1 else np.arange(-89, 90, .5)); a = -math.radians(rot) if rot is not None else float(A[np.argmax([prof(q) for q in A])])      # строки видны полосами под верным углом
     K = 4; R = int(1.7*r0)+6; M = np.float32([[math.cos(a)/K, math.sin(a)/K, c0[0]-(R*math.cos(a)+R*math.sin(a))], [-math.sin(a)/K, math.cos(a)/K, c0[1]-(-R*math.sin(a)+R*math.cos(a))]])
     soft = cv2.warpAffine(alpha.astype(np.float32), M, (2*R*K, 2*R*K), flags=cv2.INTER_CUBIC | cv2.WARP_INVERSE_MAP); flat = soft > .5; _, l, s, _ = cv2.connectedComponentsWithStats(flat.astype(np.uint8), connectivity=8); I = [i for i in range(1, len(s)) if s[i, 4] > 2*K*K]
     if not I: return f'надпись «{text}»: буквы оригинала не найдены - проверь area/color'
@@ -726,7 +726,7 @@ def sign(im, text, ink, alpha, color, font=None, weight=None, caps=None, rot=Non
     H_, W_ = im.shape[:2]; x0, y0, x1, y1 = max(0, int(c0[0]-1.5*R)), max(0, int(c0[1]-1.5*R)), min(W_, int(c0[0]+1.5*R)+1), min(H_, int(c0[1]+1.5*R)+1); Z = 4; q = np.linalg.inv(np.vstack([M, [0, 0, 1]])); S_ = np.array([[1/Z, 0, x0], [0, 1/Z, y0], [0, 0, 1]])
     al = cv2.warpAffine(np.array(a_).astype(np.float32)/255, (q@S_)[:2].astype(np.float32), ((x1-x0)*Z, (y1-y0)*Z), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP)
     for c, w in [*outline, (color, 0)]: T._blend(im, cv2.resize(cv2.dilate(al, EL(max(1, round(w*Z)))) if w else al, (x1-x0, y1-y0), interpolation=cv2.INTER_AREA), x0, y0, c)
-    return f"надпись «{' / '.join(o[0] for o in out)}»: наклон {math.degrees(a):.0f}°, буквы "+', '.join(f'{o[6]:.0f}' for o in out)+' px'+(', заглавные' if caps else '')+''.join('. '+x for x in note)
+    return f"надпись «{' / '.join(o[0] for o in out)}»: наклон {-math.degrees(a):.0f}°, буквы "+', '.join(f'{o[6]:.0f}' for o in out)+' px'+(', заглавные' if caps else '')+''.join('. '+x for x in note)
 
 def _hand_scale():
     """Толщина линии к высоте заглавной у встроенного шрифта -> вес."""

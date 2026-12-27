@@ -16,9 +16,9 @@ def run(im, **k):
     """-> клин, готовая страница, вывод, уложенные реплики, страница"""
     d = tempfile.mkdtemp(); Image.fromarray(im).save(f'{d}/p.png'); got = {}; fp = U.fit_page; U.fit_page = lambda *a, **q: got.setdefault('r', fp(*a, **q))
     try:
-        with contextlib.redirect_stdout(io.StringIO()) as log: pg, _ = P.run(f'{d}/p.png', out=f'{d}/o', noise=None, sheet=False, lang='ru', label=False, why='тест', **k)
+        with contextlib.redirect_stdout(io.StringIO()) as log: pg, _ = P.run(f'{d}/p.png', out=f'{d}/o', noise=None, sheet=False, label=False, why='тест', **{'lang': 'ru', **k})
     finally: U.fit_page = fp
-    a = lambda n: np.array(Image.open(f'{d}/o_{n}.png').convert('RGB')).astype(int); return a('clean'), a('ru'), log.getvalue(), (got['r'][0] if 'r' in got else None), pg
+    a = lambda n: np.array(Image.open(f'{d}/o_{n}.png').convert('RGB')).astype(int); return a('clean'), a(k.get('lang', 'ru')), log.getvalue(), (got['r'][0] if 'r' in got else None), pg
 
 def bbox(m): y, x = np.where(m); return x.min(), y.min(), x.max(), y.max()
 
