@@ -33,16 +33,23 @@ def _signs(word):
     if L_.SCRIPT.get(T.LANG, 'latn') in L_.JOINED: return [word]                  # слитное письмо рисуется словом
     return list(word)[::-1] if L_.rtl(T.LANG) else list(word)
 
+def _gaps(signs, gap):
+    """Зазор перед каждым знаком. «!» и «?» отходят от буквы дальше, иначе в тесном месте обводки слипаются."""
+    o = [0.]
+    for a, b in zip(signs, signs[1:]): p, q = a in '!?¡¿', b in '!?¡¿'; o.append(max(gap, .14 if p and q else .36 if p or q else 0))
+    return o
+
 def draw(shape, word, top, bot, seed=1, font='hand:800', rough=1., cut=.035, gap=.08, line=None, stretch=1.7):
     """-> (покрытие букв, доля контура) 0..1. rough - неровность: 0 - надпись на предмете, 1 - рисованный звук. line - толщина контура, px."""
     H, W = shape; rg = np.random.default_rng(seed); top, bot = np.float64(top), np.float64(bot); P = np.vstack([top, bot]); m = 14+int(.35*np.hypot(*(along(top, .5)-along(bot, .5)))); x0, y0 = np.floor(P.min(0)-m).astype(int); x1, y1 = np.ceil(P.max(0)+m).astype(int); x0, y0 = max(x0, -W), max(y0, -H); x1, y1 = min(x1, 2*W), min(y1, 2*H); w, h = x1-x0, y1-y0
     tall = float(np.mean([np.hypot(*(along(top, t)-along(bot, t))) for t in (.1, .5, .9)])); long = float(np.mean([np.hypot(*np.diff(q, axis=0).T).sum() for q in (top, bot)])); line = (np.clip(.03*tall, 1.1, 3.2) if line is None else line); lay = np.zeros((h*S, w*S, 2), np.float32)
     for fat in (0., None):                                                        # буквы сжимаются в узкое место: стойки утолщаются, чтобы не стали нитками
-        fat = 0. if fat == 0. else round(float(np.clip(.13/k-.15, 0, .16)), 2)*min(1., rough); G = [(c, *(glyph(c, font, cut, fat) if c.strip() else ([], .35))) for c in _signs(word)]; adv = sum(g[2] for g in G)+gap*(len(G)-1); k = long/(tall*adv)
+        fat = 0. if fat == 0. else round(float(np.clip(.13/k-.15, 0, .16)), 2)*min(1., rough); G = [(c, *(glyph(c, font, cut, fat) if c.strip() else ([], .35))) for c in _signs(word)]; J_ = _gaps([g[0] for g in G], gap); adv = sum(g[2] for g in G)+sum(J_); k = long/(tall*adv)
     squeeze = k; pad = 0.
     if k > stretch: pad = (1-stretch/k)/2; k = stretch                            # слово короче места: буквы не растягиваются в кашу, а встают в середину
     unit = k*tall/long; x = 0.
-    for c, O, gw in G:
+    for (c, O, gw), gp in zip(G, J_):
+        x += gp
         dv, sv, sk = rg.uniform(-.06, .06)*rough, 1+rg.uniform(-.08, .12)*rough, rg.uniform(-.1, .1)*rough; f = np.zeros(lay.shape[:2], np.uint8); o = f.copy(); I = []; J = []
         tp, bt = (min(p[:, 1].min() for p in O), max(p[:, 1].max() for p in O)) if O else (0, 1); a, b = (tp, bt) if tp < -.08 or bt > 1.08 else (0., 1.); a, b = min(a, 0.), max(b, 1.)      # Й, Ё, Ц, Щ: знак ужимается целиком, а не вылезает
         for p in O:
@@ -52,7 +59,7 @@ def draw(shape, word, top, bot, seed=1, font='hand:800', rough=1., cut=.035, gap
             cv2.fillPoly(f, I, 255, cv2.LINE_AA)
             if line > 0: cv2.polylines(o, I, True, 255, max(1, round(line*S)), cv2.LINE_AA)
             if line > 0 and rough > .3: cv2.polylines(o, J, True, 255, max(1, round(.45*line*S)), cv2.LINE_AA)
-        f, o = f.astype(np.float32)/255, o.astype(np.float32)/255; al = np.maximum(f, o); lay[..., 1] = lay[..., 1]*(1-al)+o; lay[..., 0] = 1-(1-lay[..., 0])*(1-al); x += gw+gap
+        f, o = f.astype(np.float32)/255, o.astype(np.float32)/255; al = np.maximum(f, o); lay[..., 1] = lay[..., 1]*(1-al)+o; lay[..., 0] = 1-(1-lay[..., 0])*(1-al); x += gw
     d = cv2.resize(lay, (w, h), interpolation=cv2.INTER_AREA); A, K = np.zeros((H, W), np.float32), np.zeros((H, W), np.float32); X0, Y0, X1, Y1 = max(0, x0), max(0, y0), min(W, x1), min(H, y1); q = np.s_[Y0-y0:Y1-y0, X0-x0:X1-x0]
     if X1 > X0 and Y1 > Y0: A[Y0:Y1, X0:X1] = d[q][..., 0]; K[Y0:Y1, X0:X1] = np.minimum(d[q][..., 1], d[q][..., 0])
     return A, K, squeeze

@@ -76,6 +76,10 @@ One point inside the balloon is enough. The script finds its edges, erases the l
 
 ![Dialogue before and after](docs/bubbles.jpg)
 
+The lines follow the shape of the balloon: more of them in a narrow one, fewer in a wide one, a shorter first line under a pointed top. This is one and the same line of dialogue, and the script itself laid out every frame.
+
+![The balloon changes shape and the lines rearrange to fit it](docs/shape.gif)
+
 ### Difficult balloons
 
 A balloon may be cut by the frame, covered by another one, or merged with it with no line between. The script rebuilds the whole oval (orange) and centres the text in the full balloon, not in the visible piece. A balloon that opens into the white gutter is centred up to the panel edge.

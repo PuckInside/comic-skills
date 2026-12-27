@@ -20,7 +20,7 @@ The translations were made by AI and not checked by native speakers. Every trans
 - Changes to episode 2: English sound effects erased and replaced with Russian, Spanish and Japanese ones, the background under them redrawn, the image recompressed as JPEG. This is an unofficial translation, neither checked nor endorsed by the author.
 - Episode 6 “The Potion Contest”, pages 7 and 8 (`ep06_*`): English lettering from the [official translation repository](https://github.com/Deevad/peppercarrot_ep06_translation), CC BY 4.0. Changes: pages scaled down, dialogue and sound effects replaced with Russian ones, the background under the sounds redrawn. Also unofficial, neither checked nor endorsed by the author.
 
-The same terms apply to the pictures in `docs/`: `sounds.jpg`, `inpaint.jpg` and `page.jpg` come from Pepper&Carrot, the other JPEG files from bitwam. `demo.gif` uses both.
+The same terms apply to the pictures in `docs/`: `sounds.jpg`, `inpaint.jpg` and `page.jpg` come from Pepper&Carrot, the other JPEG files and `shape.gif` from bitwam. `demo.gif` uses both.
 
 ## Reproduce
 
@@ -44,4 +44,8 @@ python examples/pepper-carrot/make_ep06.py
 python examples/build_docs.py
 ```
 
-The last command copies the results next to the originals and assembles the pictures in `docs/`, except `demo.gif` and `label.jpg`, which were made with an earlier version of the skill. In `hard.jpg` it updates only the right column. Add a language code to build only that language, for example `ja`. The results go to `examples/*/out/`. On its first run a Pepper&Carrot example downloads PyTorch and the LaMa model (the model alone is about 200 MB).
+```bash
+python examples/build_shape.py
+```
+
+`build_shape.py` draws `docs/shape.gif`. `build_docs.py` copies the results next to the originals and assembles the pictures in `docs/`, except `demo.gif` and `label.jpg`, which were made with an earlier version of the skill; the last two sounds in `demo.gif` are from the current one. In `hard.jpg` it updates only the right column. Add a language code to build only that language, for example `ja`. The results go to `examples/*/out/`. On its first run a Pepper&Carrot example downloads PyTorch and the LaMa model (the model alone is about 200 MB).

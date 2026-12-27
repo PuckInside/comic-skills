@@ -83,6 +83,13 @@ def border():
     g = np.zeros((700, 700), bool); g[230:470, 180:500] = True; bad = im.copy(); bad[g] = 150; out = bad.copy(); N.straight(bad, out, g); p = lambda s, t: out[tuple((a+k*s+u*t).round().astype(int)[::-1])].astype(int); R = range(290, 480, 10)
     r = ([] if all(p(0, t).min() > 235 for t in R) else ['поле не белое'])+([] if all(p(s, t).max() < 70 for t in R for s in (-22, 22)) else ['рамка прервана']); d = (out != bad).any(2); far = np.abs((np.stack(np.meshgrid(np.arange(700), np.arange(700)), -1)-a)@k) > 40; return r+([] if not (d & far).any() else ['продолжена штриховка'])
 
-def cases(): return {'между линиями': between, 'штриховка цела': hatch, 'бабл поверх звука': front, 'keep': keep, 'белое поле': paint, 'второй проход': second, 'слои': layers, 'за краем страницы': edge, 'надпись на предмете': sign, 'линии мимо': warn, 'ровный фон': even, 'рамка под звуком': border}
+def bang():
+    """В тесном месте «!» не слипается с буквой: просвет между обводками остаётся."""
+    import sfx
+    T.LANG = 'ru'; A = sfx.draw((260, 320), 'БАМ!', [(75, 85), (255, 55)], [(52, 168), (230, 150)], 1, 'russo-one', .35, .01, line=4)[0]; t = np.linspace(0, 1, 60); best = 0
+    for u in np.arange(.7, .98, .004): a, b = sfx.along([(75, 85), (255, 55)], u), sfx.along([(52, 168), (230, 150)], u); q = a+(b-a)*t[:, None]; best += cv2.remap(A, np.float32(q[:, :1]), np.float32(q[:, 1:]), cv2.INTER_LINEAR).max() < .25
+    return [] if best >= 2 else ['«!» слиплось с буквой']
+
+def cases(): return {'восклицательный знак': bang, 'между линиями': between, 'штриховка цела': hatch, 'бабл поверх звука': front, 'keep': keep, 'белое поле': paint, 'второй проход': second, 'слои': layers, 'за краем страницы': edge, 'надпись на предмете': sign, 'линии мимо': warn, 'ровный фон': even, 'рамка под звуком': border}
 
 if __name__ == '__main__': main(cases)
