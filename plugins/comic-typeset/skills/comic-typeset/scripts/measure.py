@@ -31,13 +31,6 @@ def small_letters(A):
     if not head and not peaks and d.sum() >= 4 and .2 < d.mean() < .55 and h2[d].std() < .06 and t.std() < .06 and np.mean([((q > .6) & (q < .8)).any() for q in G_]) > .6: return float(np.median(np.concatenate([m['hs'][m['hs'] >= .8*np.median(m['hs'])] for m in A])))
     return float(np.median(F)) if head else float(np.median(h[u])*np.median(np.concatenate([m['hs'] for m in A]))) if peaks else None
 
-def two_heights(A):
-    """(строчная, заглавная), если буквы реплик лежат в двух плотных кучках высоты и обе есть в большинстве реплик, иначе None."""
-    B = [m['hs'] for m in A if m['n'] >= 6]; h = np.sort(np.concatenate(B)) if B else np.zeros(0)
-    if len(h) < 20: return None
-    i = 1+int(np.argmax(np.diff(h)/h[:-1])); lo, hi = h[:i], h[i:]; a, b = np.median(lo), np.median(hi); both = [(np.abs(q/a-1) < .13).any() and (np.abs(q/b-1) < .13).any() for q in B]
-    return (float(a), float(b)) if .62 < a/b < .8 and min(len(lo), len(hi)) >= .25*len(h) and lo.std() < .07*a and hi.std() < .07*b and np.mean(both) > .7 else None
-
 def _alpha(im, bg, col):
     v = np.array(col, float)-np.array(bg, float); return np.clip(((im-np.array(bg, float))*v).sum(2)/max(1, (v*v).sum()), 0, 1).astype(np.float32)
 

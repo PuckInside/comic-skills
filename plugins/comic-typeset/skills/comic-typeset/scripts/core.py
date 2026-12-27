@@ -1,8 +1,7 @@
 """Файл страницы, шрифты, смешивание."""
 import os, re, sys, tempfile, unicodedata as ud
 import numpy as np, cv2
-from scipy.spatial import cKDTree
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageFont
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lang as G_
 

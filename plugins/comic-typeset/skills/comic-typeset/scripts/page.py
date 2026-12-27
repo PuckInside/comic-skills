@@ -1,5 +1,5 @@
 """Страница комикса: run() - клин и тайп, zoom() - увеличенный участок с сеткой координат."""
-import math, os, re, time
+import os, re, time
 import numpy as np, cv2
 from PIL import Image, ImageDraw, ImageFont
 import core as T, lang as G, balloon as U, measure as M_, lettering as X, layout as Y, clean as C, sfx as S, mark
@@ -79,7 +79,7 @@ def _rest(im0, clean, R, log):
         B.ink = B.ink | f | u; mine |= cv2.dilate((f | u).astype(np.uint8), np.ones((5, 5), np.uint8)) > 0
 
 def _set(im, R, log):
-    g = _style(R); cap, low, A = g['cap'], g['low'], g['A']; hand, wide, tilt = M_.match_hand(dict(cap=cap, stroke=g['thin']*cap, wide=g['wide'], tilt=g['tilt'])); hand = G.font(T.LANG, float(hand.split(':')[1])); I = []; fonts = {}
+    g = _style(R); cap, low = g['cap'], g['low']; hand, wide, tilt = M_.match_hand(dict(cap=cap, stroke=g['thin']*cap, wide=g['wide'], tilt=g['tilt'])); hand = G.font(T.LANG, float(hand.split(':')[1])); I = []; fonts = {}
     for r in R:
         o, M, B = r['o'], r['M'], r['B']; own = 'font' not in o; nm = o.get('font', hand); hd = nm.startswith('hand'); sl = o.get('slant', 0. if G.upright(T.LANG) else tilt if own and hd else (lambda d: d if abs(d) > .08 else 0)(g['tilt']-M_.own_tilt(nm))); vert = bool(o.get('vertical')) and T.LANG in G.CJK; F = fonts.setdefault((nm, sl, vert), X.Font(nm, o.get('wide', wide if own and hd else 1.), sl, vert)); V = []; style = ''
         if own and M and M['n'] > 3 and g['tilt'] < .09:                           # вся реплика выделена в оригинале
@@ -160,7 +160,7 @@ def run(src, text=(), sfx=(), out=None, lang=None, sound=None, keep=(), wipe=(),
     keep - рисунок того же цвета: не стирать и держать поверх букв; wipe=[dict(area, color)] - стереть ещё; paint=[(место, цвет)] - под буквами ровный цвет;
     shift=[(место, (dx,dy), 'b')] - сдвиг краски у букв; dry - только показать разметку; common - общие опции реплик."""
     t0 = time.time(); out = out or os.path.splitext(os.path.basename(src))[0]; T.LANG = G.code(lang) if lang else G.detect([t[0] if isinstance(t[0], str) else t[0][0] for t in text]+[o['text'] for o in sfx]); T.MISSED.clear(); im, meta = T.load(src); log = [f'язык {T.LANG}, страница {im.shape[1]}x{im.shape[0]}']
-    if noise is not None: import enhance; im = enhance.enhance(im, noise, 1)[0]
+    if noise is not None: import enhance; im = enhance.enhance(im, noise)
     shape = im.shape[:2]; clean = im.copy(); Z = _sounds(im, sfx, sound or {}); R = _read(im, clean, text, common, log); hold = C.poly(shape, keep) if keep else np.zeros(shape, bool); bub = np.zeros(shape, bool)
     for r in R: bub |= M_.front(im, r['B']) if Z or wipe else False
     cols0 = [o['color'] for o in Z]; bub |= _rim(im, R, bub, cols0) if Z or wipe else False; guard = hold | bub; items = [(o['zone'], [o['color']]+[C.colour(im, c) for c in o.get('also', ())], sum(w for _, w in o['outline']), [c for c, _ in o['outline']]) for o in Z]+[(C.poly(shape, [q['area']]), [C.colour(im, c) for c in ([q['color']] if not isinstance(q['color'], list) else q['color'])], q.get('grow', 1), []) for q in wipe]
@@ -172,7 +172,7 @@ def run(src, text=(), sfx=(), out=None, lang=None, sound=None, keep=(), wipe=(),
         for i, o in enumerate(Z): q.line([tuple(p) for p in o['top']], fill=(255, 0, 0), width=3); q.line([tuple(p) for p in o['bottom']], fill=(0, 0, 255), width=3); q.text(tuple(o['top'][0]), str(i+1), fill=(255, 255, 255), stroke_width=2, stroke_fill=(0, 0, 0), font=ImageFont.load_default(18))
         d.save(f'{out}_dry.png'); say('\n'.join(log)); say(f'{out}_dry.png: голубое - сотрётся, красное - баблы, зелёное - keep; красная линия - верх букв, синяя - низ'); return
     if m.any():
-        say(f'стираю надписи: {m.mean():.0%} страницы...'); base = clean.copy(); clean, how = C.fill(clean, m, [(C.poly(shape, [a]) & ~hold, C.colour(im, c)) for a, c in paint], bub); cols = sorted({c for it in items for c in it[1]}); left = C.rest(im, clean, m & ~(C.poly(shape, [a for a, _ in paint]) if paint else np.zeros(shape, bool)), cols, dark=sorted({c for it in items for c in it[3]})) if how == 'нейросеть' else m & False
+        say(f'стираю надписи: {m.mean():.0%} страницы...'); base = clean.copy(); clean, how = C.fill(clean, m, [(C.poly(shape, [a]) & ~hold, C.colour(im, c)) for a, c in paint], bub); cols = sorted({c for it in items for c in it[1]}); left = C.rest(clean, m & ~(C.poly(shape, [a for a, _ in paint]) if paint else np.zeros(shape, bool)), cols, dark=sorted({c for it in items for c in it[3]})) if how == 'нейросеть' else m & False
         if left.sum() > 30: clean = C.fill(clean, left)[0]
         clean = np.where((m | bub)[..., None], clean, base) if not paint else np.where((m | bub | C.poly(shape, [a for a, _ in paint]))[..., None], clean, base); clean = _above(im, base, clean, R, bub, cols, m)
         log.append(f'фон под надписями: {how}, {time.time()-t0:.0f} с')

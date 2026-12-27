@@ -58,6 +58,6 @@ def fill(im, m, paint=(), above=None):
     except Exception as e: r = cv2.inpaint(out, left.astype(np.uint8), 5, cv2.INPAINT_TELEA); how = f'ПРОСТАЯ ЗАЛИВКА, нейросеть не встала ({type(e).__name__}: {str(e)[:90]})'
     out[left] = r[left]; return out, how
 
-def rest(before, after, m, cols, tol=26, dark=()):
+def rest(after, m, cols, tol=26, dark=()):
     """Остатки цвета надписей внутри стёртого места, которых рядом в рисунке нет."""
     k = np.any([like(after, c, tol) for c in cols]+[like(after, c, 14) for c in _mix(cols, dark)], 0) & m; n, l, s, _ = cv2.connectedComponentsWithStats(k.astype(np.uint8), connectivity=8); k = np.isin(l, 1+np.flatnonzero(s[1:, 4] >= 10)); return (cv2.dilate(k.astype(np.uint8), U.EL(4)) > 0) & m
