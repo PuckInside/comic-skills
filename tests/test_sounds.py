@@ -1,122 +1,88 @@
-"""Рисованные звуки близко к оригиналу и клин вокруг них: python tests/test_sounds.py
-Стиль выбирается по буквам автора, рост, толщина и место - как были; обводка и хвосты стёрты; поле и рисунок вокруг целы;
-лишние строки в бабле стёрты; регистр на странице, где букв мало."""
-import os, re, sys
-import numpy as np, cv2
-sys.dont_write_bytecode = True
-from test_places import run, bbox, write, W, K, ART, P, U
-import typeset as T, inpaint as I
+"""Звуки и стирание на рисованных страницах: python tests/test_sounds.py [случай ...]
+Буквы встают между линиями, рисунок вокруг цел, баблы и keep сверху, белое поле и рамки не портятся."""
+import math
+from helpers import *
 
-def ink(a, b, t=60): m = np.abs(a.astype(int)-b.astype(int)).max(2) > t; m[-60:] = False; return m      # внизу плашка «перевод ИИ»
+YEL, OL = (250, 210, 30), (66, 56, 14)
+yellow = lambda a: (a[..., 0]-a[..., 2] > 110) & (a[..., 1] > 130)
+def snd(**k): return dict(dict(text='Писк', top=[(120, 170), (300, 150), (480, 175)], bottom=[(120, 250), (300, 232), (480, 255)], color=YEL, outline=[(OL, 3)]), **k)
+def noisy(h=420, w=600): return np.random.default_rng(1).integers(70, 110, (h, w, 1)).astype(np.uint8).repeat(3, 2)
+def squit(im, c=(300, 208), cap=70):
+    a = np.zeros_like(im); write(a, 'SQUIT', c, cap, W, 700, R=230); im[cv2.dilate(a.max(2), U.EL(3)) > 100] = OL; im[a.max(2) > 100] = YEL; return a.max(2) > 100
 
-def brush(im, c, h, col, seed=1):
-    """БАМ кистью: каждый мазок сужается к концу и дрожит."""
-    rg = np.random.default_rng(seed); w = .72*h; S = [[(0, 0), (0, 1)], [(0, 0), (.8, 0)], [(0, .5), (.8, .7), (0, 1)]], [[(0, 1), (.45, 0)], [(.45, 0), (.9, 1)], [(.2, .62), (.7, .62)]], [[(0, 1), (.1, 0)], [(.1, 0), (.5, .7)], [(.5, .7), (.9, 0)], [(.9, 0), (1, 1)]]
-    a = np.zeros((*im.shape[:2],), np.uint8)
-    for i, g in enumerate(S):
-        for s in g:
-            q = np.array(s, float)*[w, h]+[c[0]+(i-1.5)*1.35*w, c[1]-h/2]; n = 90; t = np.linspace(0, len(q)-1, n); x, y = (np.interp(t, range(len(q)), q[:, k]) for k in (0, 1)); r = h*.13*(1-.8*np.linspace(0, 1, n)**1.5)*(1+.35*np.interp(np.arange(n), np.arange(0, n, 6), rg.normal(size=len(range(0, n, 6)))))
-            for u, v, z in zip(x, y, np.clip(r, 1, None)): cv2.circle(a, (int(u*16), int(v*16)), int(z*16), 255, -1, cv2.LINE_AA, 4)
-    im[:] = (im*(1-a[..., None]/255.)+np.array(col)*(a[..., None]/255.)).astype(np.uint8); return bbox(a > 100)
-
-def near(out, clean, b, tol=.2):
-    """Перевод на месте оригинала: рамка надписи против рамки b."""
-    x0, y0, x1, y1 = bbox(ink(out, clean)); h = b[3]-b[1]; w = b[2]-b[0]; r = (y1-y0)/h; return ([] if 1-tol < r < 1+tol else [f'рост {y1-y0}, в оригинале {h}'])+([] if x0 > b[0]-.12*w-6 and x1 < b[2]+.12*w+6 else [f'вышло за место: {x0}-{x1}, было {b[0]}-{b[2]}'])
-
-def stroke(m): d = cv2.distanceTransform(m.astype(np.uint8), cv2.DIST_L2, 5); r = d[(d == cv2.dilate(d, np.ones((3, 3), np.uint8))) & (d > 1)]; return 2*float(np.median(r))
-
-def painted():
-    im = np.full((400, 700, 3), 235, np.uint8); b = brush(im, (350, 200), 120, K); clean, out, log, _, _ = run(im, sfx=[dict(text='БАХ!', orig='BAM', area=(b[0]-12, b[1]-12, b[2]+12, b[3]+12), color='black', inpaint=False)], draw=True)
-    return ([] if 'мазками оригинала' in log else ['кисть автора не узнана'])+near(out, clean, b)+([] if clean.min() > 200 else ['остались следы оригинала'])
-
-def marker(text='BOOM', new='БУМ!', cap=60):
-    im = np.full((400, 700, 3), 235, np.uint8); write(im, text, (350, 200), cap, K, 560); m = im.max(2) < 120; b = bbox(m); clean, out, log, _, _ = run(im, sfx=[dict(text=new, orig=text, area=(b[0]-12, b[1]-12, b[2]+12, b[3]+12), color='black', inpaint=False)], draw=True); a, c = stroke(m), stroke(ink(out, clean, 110))
-    return ([] if 'ровный фломастер' in log else ['фломастер не узнан'])+near(out, clean, b, .3)+([] if .7 < c/a < 1.35 else [f'толщина {c:.1f}, в оригинале {a:.1f}'])
-
-def small():
-    """Строчные буквы оригинала разного роста: перевод заглавными не скачет."""
-    im = np.full((400, 700, 3), 235, np.uint8); write(im, 'Gulp', (350, 200), 40, K, 560); m = im.max(2) < 120; b = bbox(m); clean, out, _, _, _ = run(im, sfx=[dict(text='ГЛЫК', orig='Gulp', area=(b[0]-10, b[1]-10, b[2]+10, b[3]+10), color='black', inpaint=False)])
-    _, _, s, _ = cv2.connectedComponentsWithStats(cv2.dilate(ink(out, clean, 110).astype(np.uint8), np.ones((3, 1), np.uint8))); h = s[1:, 3][s[1:, 4] > 60]; return ([] if h.max()/h.min() < 1.35 else [f'рост букв скачет: {sorted(int(v) for v in h)}'])+([] if h.max() > .6*(b[3]-b[1]) else [f'буквы мелкие: {h.max()}, в оригинале {b[3]-b[1]}'])
-
-def outlined(bg, said=4, real=4, col='white', rot=None, draw=False):
-    """Белые буквы с обводкой на белом и на рисунке; обводка шире, чем указано."""
-    im = np.full((420, 760, 3), 255, np.uint8)
-    if bg == 'половина': im[210:] = ART
-    if bg == 'рисунок': im[:] = ART
-    a = np.zeros_like(im); write(a, 'BAM', (380, 210), 90, W, 700); a = a if rot is None else cv2.warpAffine(a, cv2.getRotationMatrix2D((380, 210), -rot, 1.), (760, 420)); im0 = im.copy(); im[cv2.dilate(a.max(2), U.EL(real)) > 100] = 12; t = a[..., :1]/255.; im = (im*(1-t)+255*t).astype(np.uint8); y, x = np.where((im != im0).any(2)); b = x.min(), y.min(), x.max(), y.max()
-    clean, out, log, _, _ = run(im, sfx=[dict(text='БАМ', orig='BAM', area=(b[0]-6, b[1]-6, b[2]+6, b[3]+6), color=col, outline=[('black', said)], inpaint=False, **({} if rot is None else dict(rot=rot)))], draw=draw); bad = near(out, clean, b, .3); left = (clean.max(2) < 40).sum()
-    if os.environ.get('SAVE'): cv2.imwrite(f"{os.environ['SAVE']}/{bg}{real}{rot}.png", np.hstack([im, clean.astype(np.uint8), out.astype(np.uint8)])[..., ::-1])
-    return bad+([] if left < 12 else [f'от обводки осталось {left} точек'])+([] if real < 1.5*said or 'обводка в оригинале' in log else ['нет заметки о ширине обводки'])
-
-def hexa():
-    im = np.full((300, 500, 3), 240, np.uint8); write(im, 'POP', (250, 150), 50, (138, 63, 63), 560); b = bbox(im[..., 1] < 150); clean, out, _, _, _ = run(im, sfx=[dict(text='ПУФ', orig='POP', area=(b[0]-8, b[1]-8, b[2]+8, b[3]+8), color='#8a3f3f', inpaint=False)]); return near(out, clean, b, .35)
-
-def leftover():
-    """В бабле три строки разного размера, найден один блок: остальные строки тоже стёрты. Обычный текст не раздут."""
-    im = np.full((420, 700, 3), ART, np.uint8); cv2.ellipse(im, (350, 210), (190, 130), 0, 0, 360, W, -1, cv2.LINE_AA); write(im, 'NO!', (350, 130), 24, K, 800); write(im, 'I CANNOT DO IT\nTOO DANGEROUS', (350, 210), 13, K); write(im, 'SORRY!', (350, 288), 24, K, 800)
-    clean, out, log, r, _ = run(im, text=[('*НЕТ!*/Я не могу, это/слишком опасно/*ПРОСТИТЕ!*', (350, 210))]); v = np.zeros((420, 700), np.uint8); cv2.ellipse(v, (350, 210), (180, 120), 0, 0, 360, 1, -1); print(log) if os.environ.get('SAVE') else 0; cv2.imwrite(os.environ['SAVE']+'/left.png', np.hstack([im, clean.astype(np.uint8), out.astype(np.uint8)])) if os.environ.get('SAVE') else 0; return ([] if clean[v > 0].min() > 200 else ['в бабле осталась строка оригинала'])+([] if r[0]['cap'] < 19 else [f"текст раздут: {r[0]['cap']:.0f}px вместо 13"])
-
-def ribbon():
-    """Фактурная плашка рядом с белым полем, точка на букве: находится плашка, а не поле."""
-    im = np.full((400, 700, 3), 255, np.uint8); im[190:380, 30:670] = (150, 190, 200); q = im[178:222, 60:260]; q[:] = np.clip(np.array((165, 135, 98))+cv2.GaussianBlur(np.random.default_rng(3).normal(size=(44, 200, 1)), (0, 0), 3).reshape(44, 200, 1)*60, 0, 255); write(im, 'The next day', (160, 200), 14, K); r = []
-    for x in range(120, 205, 12):
-        B = P.balloon(im, (x, 200)); r += [] if B.bg.mean() < 200 and B.ink.sum() > 300 else [x]
-    return [] if len(r) < 2 else [f'плашка не найдена из точек {r}']
-
-def sparse():
-    """Букв на странице мало: строчные узнаются по двум высотам, заглавные разного размера - нет."""
-    f = lambda *h: dict(n=len(h), hs=np.array(h, float)); a = P.two_heights([f(15, 15, 14.5, 10.2, 10.2, 15.5, 15.2, 10.2), f(14.5, 10.2, 10.5, 14, 9.8, 14), f(13.5, 10.2, 14.5, 10.2, 10.2, 10, 14, 14, 10, 10, 13.8)]); b = P.two_heights([f(*[14, 14.3, 13.8, 14.1]*3), f(*[20, 20.2, 19.8, 20.1]*2), f(14, 14.2, 13.9, 14, 14.1, 14)])
-    return ([] if a and abs(a[0]-10.2) < .5 and abs(a[1]-14.3) < .8 else [f'строчные не узнаны: {a}'])+([] if b is None else [f'заглавные приняты за строчные: {b}'])
-
-def patch():
-    """Край страницы продолжается под стёртым, но фактурный рисунок рядом ровным пятном не закрашивается."""
-    rg = np.random.default_rng(4); im = np.full((600, 600, 3), 255, np.uint8); im[:, :500] = np.clip(np.array((140, 90, 65))+np.linspace(0, -28, 600)[:, None, None]+cv2.GaussianBlur(rg.normal(size=(600, 500)), (0, 0), 2)[..., None]*22, 0, 255); g = np.zeros((600, 600), bool); g[200:360, 380:560] = True; bad = im.copy(); bad[g] = (1, 200, 3); out = bad.copy(); I.straight(np.where(g[..., None], 12, im).astype(np.uint8), out, g)
-    far = (out[200:360, 380:480] != bad[200:360, 380:480]).any(2).mean(); return [] if far < .05 else [f'рисунок закрашен на {far:.0%}']
-
-def typed(text='BAM!', new='БАХ!', rot=0, lang=None, font=None):
-    """Звук шрифтом: стоит на месте оригинала под тем же углом, обводка найдена сама, следов нет."""
-    im = np.full((460, 760, 3), ART, np.uint8); a = np.zeros_like(im); write(a, text, (380, 230), 70, W, 700); a = cv2.warpAffine(a, cv2.getRotationMatrix2D((380, 230), rot, 1.), (760, 460)); im[cv2.dilate(a.max(2), U.EL(4)) > 100] = (30, 60, 160); t = a[..., :1]/255.; im = (im*(1-t)+255*t).astype(np.uint8); b = bbox(a.max(2) > 100)
-    clean, out, log, _, _ = run(im, sfx=[dict(text=new, orig=text, area=(b[0]-9, b[1]-9, b[2]+9, b[3]+9), color='white', inpaint=False)], **({'lang': lang} if lang else {})); g = [int(v) for v in re.findall(r'rot (-?\d+)', log)]
-    return near(out, clean, b, .35)+([] if g and abs(g[0]+rot) < 9 else [f'rot {g}, нужен {-rot}'])+([] if 'обводка' in log else ['обводка не найдена'])+([] if (np.abs(clean-np.array(ART)).max(2)[:-60] > 60).sum() < 25 else ['остались следы'])+([] if (np.abs(out-np.array((30, 60, 160))).max(2) < 40).sum() > 300 else ['обводка не нарисована'])
-
-def dark():
-    """Чёрные буквы с голубой обводкой, к низу синеют, наполовину на чёрном поле. Указан только чёрный цвет: обводка и низ букв найдены сами."""
-    im = np.full((420, 760, 3), (20, 95, 130), np.uint8); im[:, 380:] = 4; a = np.zeros_like(im); write(a, 'BAM!', (380, 210), 80, W, 700); im[cv2.dilate(a.max(2), U.EL(3)) > 100] = (140, 205, 235); y = np.linspace(0, 1, 80)[:, None, None]; g = np.zeros(im.shape, float); g[170:250] = np.array((2, 4, 6))*(1-y)+np.array((0, 70, 100))*y; g[250:] = (0, 70, 100); t = a[..., :1]/255.; im = (im*(1-t)+g*t).astype(np.uint8); b = bbox(a.max(2) > 100)
-    clean, out, log, _, _ = run(im, sfx=[dict(text='БАХ!', orig='BAM!', area=(b[0]-9, b[1]-9, b[2]+9, b[3]+9), color='black', inpaint=True)]); blue = lambda m: int((np.abs(m.astype(int)-np.array((140, 205, 235))).max(2) < 40).sum())
-    return near(out, clean, b, .3)+([] if 'растяжка' in log else ['низ букв не найден'])+([] if blue(clean) < 30 else [f'обводка стёрта не вся: {blue(clean)}'])+([] if blue(out) > 800 else ['обводка не нарисована'])
+def between():
+    """Новое слово стоит ровно между линиями и на всю их длину, старое стёрто."""
+    im = noisy(); squit(im); clean, out, *_ = run(im, sfx=[snd()]); y, x = np.where(yellow(out)); bad = [] if yellow(clean).sum() < 30 else [f'след оригинала: {yellow(clean).sum()} точек']
+    if not len(y): return bad+['звука нет']
+    if x.min() > 150 or x.max() < 450 or x.min() < 110 or x.max() > 490: bad.append(f'по ширине {x.min()}..{x.max()} вместо 120..480')
+    for u, v in ((140, 190), (270, 330), (410, 465)):
+        q = y[(x > u) & (x < v)]; c = (u+v)/2; t, b = np.interp(c, (120, 300, 480), (170, 150, 175)), np.interp(c, (120, 300, 480), (250, 232, 255))
+        if len(q) and (q.min() < t-9 or q.max() > b+9): bad.append(f'у x={c:.0f} буквы {q.min()}..{q.max()}, линии {t:.0f}..{b:.0f}')
+    return bad
 
 def hatch():
-    """Чёрные буквы с белой обводкой среди чёрной штриховки: штриховка рядом не стирается."""
-    im = np.full((420, 760, 3), 225, np.uint8)
-    for x in range(0, 760, 14): cv2.line(im, (x, 0), (x+60, 420), K, 5, cv2.LINE_AA)
-    was = im.copy(); a = np.zeros_like(im); write(a, 'BAM', (380, 210), 90, W, 760); im[cv2.dilate(a.max(2), U.EL(6)) > 100] = 255; t = a[..., :1]/255.; im = (im*(1-t)+12*t).astype(np.uint8); b = bbox(a.max(2) > 100); clean, out, log, _, _ = run(im, sfx=[dict(text='БАХ', orig='BAM', area=(b[0]-60, b[1]-50, b[2]+60, b[3]+50), color='black', inpaint=True)])
-    z = np.zeros(im.shape[:2], bool); z[b[1]-45:b[3]+45, b[0]-55:b[2]+55] = True; z &= cv2.dilate(a.max(2), U.EL(18)) < 100; hurt = float((np.abs(clean.astype(int)-was).max(2)[z] > 60).mean()); return near(out, clean, b, .3)+([] if hurt < .05 else [f'штриховка задета на {hurt:.0%}'])+([] if 'обводка' in log else ['обводка не найдена'])
+    """Тёмная штриховка цвета обводки вокруг букв - рисунок: она не стирается."""
+    im = np.full((420, 600, 3), (150, 60, 50), np.uint8)
+    for x in range(-400, 600, 12): cv2.line(im, (x, 0), (x+400, 419), (62, 40, 22), 3, cv2.LINE_AA)
+    src = im.copy(); ink = squit(im); clean, *_ = run(im, sfx=[snd()]); far = ~(cv2.dilate(ink.astype(np.uint8), U.EL(14)) > 0); d = (np.abs(clean-src.astype(int)).max(2) > 25) & far; k = d.sum()/max(1, far[120:300, 80:520].sum())
+    return ([] if k < .01 else [f'стёрта штриховка вокруг: {k:.1%}'])+([] if yellow(clean).sum() < 30 else ['след оригинала'])
 
-def stacked():
-    """Прямые буквы лесенкой сверху вниз остаются лесенкой."""
-    im = np.full((640, 500, 3), 235, np.uint8)
-    for i, c in enumerate('BAM'): write(im, c, (180+45*i, 130+150*i), 80, K, 700)
-    b = bbox(im.max(2) < 120); clean, out, log, _, _ = run(im, sfx=[dict(text='БАХ', orig='BAM', area=(b[0]-9, b[1]-9, b[2]+9, b[3]+9), color='black', inpaint=False)]); n = cv2.connectedComponentsWithStats(ink(out, clean).astype(np.uint8))[2][1:]; return ([] if 'столбиком' in log else ['лесенка не узнана'])+([] if (n[:, 4] > 200).sum() == 3 else ['букв не три'])+near(out, clean, b, .25)
+def front():
+    """Бабл поверх звука остаётся сверху целым."""
+    im = noisy(); squit(im); oval(im, (300, 215), (90, 42), 0); write(im, 'HELLO', (300, 215), 13, K); _, out, *_ = run(im, text=[('Привет', (300, 240))], sfx=[snd()]); z = np.zeros(im.shape[:2], np.uint8); cv2.ellipse(z, (300, 215), (86, 38), 0, 0, 360, 1, -1); y = yellow(out)
+    return ([] if not y[z > 0].any() else [f'звук зашёл на бабл: {y[z > 0].sum()} точек'])+([] if y[z == 0].sum() > 2000 else ['звука нет'])
 
-def repeat():
-    """Один звук в трёх местах задан одной строкой, у растяжки цвета перечислены оба."""
-    im = np.full((420, 760, 3), 235, np.uint8); R = []
-    for c in ((150, 100), (520, 130), (330, 320)): z = np.full_like(im, 235); write(z, 'POP', c, 46, (20, 20, 20), 700); m = z.max(2) < 120; b = bbox(m); y = np.clip((np.arange(420)-b[1])/(b[3]-b[1]), 0, 1)[:, None, None]; q = np.where(m[..., None], (np.array((15, 15, 20))*(1-y)+np.array((40, 120, 220))*y), im); im = q.astype(np.uint8); R.append((int(b[0]-8), int(b[1]-8), int(b[2]+8), int(b[3]+8)))
-    clean, out, log, _, _ = run(im, sfx=[dict(text='ПУФ', orig='POP', areas=R, color=['black', (40, 120, 220)], inpaint=False)]); left = (np.abs(clean-235).max(2)[:-60] > 70).sum(); new = [(np.abs(out-235).max(2)[r[1]:r[3], r[0]:r[2]] > 70).sum() for r in R]; return ([] if left < 60 else [f'осталось {left} точек'])+([] if min(new) > 400 else [f'звук не везде: {new}'])+([] if log.count('растяжка') == 3 else ['цвет не растянут'])
+def keep():
+    """Рисунок цвета букв под keep не стёрт и лежит поверх нового звука."""
+    im = noisy(); squit(im); cv2.circle(im, (300, 200), 30, (235, 200, 40), -1); cv2.circle(im, (300, 200), 8, (200, 0, 0), -1); ring = [(300+29*math.cos(t), 200+29*math.sin(t)) for t in np.linspace(0, 6.28, 24)]
+    clean, out, *_ = run(im, sfx=[snd()], keep=[ring]); z = np.zeros(im.shape[:2], np.uint8); cv2.circle(z, (300, 200), 25, 1, -1); d = max(np.abs(a-im.astype(int)).max(2)[z > 0].max() for a in (clean, out)); return [] if d < 12 else [f'рисунок изменён на {d}']
 
-def touch():
-    """Надпись касается чёрной линии рисунка: её цвет не размазывается по стёртому."""
-    im = np.full((360, 700, 3), 240, np.uint8); write(im, 'missed you', (350, 180), 34, K, 500); cv2.line(im, (120, 196), (600, 196), K, 3, cv2.LINE_AA); b = bbox(im.max(2) < 120); clean, _, _, _, _ = run(im, sfx=[dict(text='скучали', orig='missed you', style='sign', area=[(190, 130), (510, 130), (510, 193), (190, 193)], color='black', inpaint=False)]); n = (clean.max(2)[130:188, 190:510] < 170).sum(); return [] if n < 60 else [f'мазок: {n} точек']
+def paint():
+    """Под буквами белое поле: участок закрашен ровно, без следов."""
+    im = noisy(); im[100:300] = 255; squit(im); clean, *_ = run(im, sfx=[snd()], paint=[((0, 100, 600, 300), 'white')]); return [] if clean[104:296].min() > 250 else [f'на поле остался цвет {clean[104:296].min()}']
 
-CASES = {'кисть автора': painted, 'фломастер': marker, 'фломастер, слово длиннее': lambda: marker('BOOM', 'БАБАХ!'), 'строчный оригинал': small, 'обводка, белый фон': lambda: outlined('белый'), 'обводка на границе кадра': lambda: outlined('половина'), 'обводка на рисунке': lambda: outlined('рисунок'),
-         'чёрное на чёрном': dark, 'среди штриховки': hatch, 'обводка шире указанной': lambda: outlined('рисунок', 4, 9), 'слово повёрнуто целиком': lambda: outlined('рисунок', rot=-66), 'цвет записью #rrggbb': hexa, 'лишние строки в бабле': leftover, 'фактурная плашка': ribbon, 'мало букв, регистр': sparse, 'шрифтом прямо': typed, 'шрифтом под углом': lambda: typed(rot=22), 'шрифтом вниз': lambda: typed('SQUIT!', 'ПИСК!', -25), 'шрифтом по-японски': lambda: typed('BAM!', 'ドン！', lang='ja'), 'шрифтом столбиком': stacked, 'звук в трёх местах': repeat, 'надпись касается линии': touch, 'обводка, рисованием': lambda: outlined('рисунок', draw=True), 'повёрнуто, рисованием': lambda: outlined('рисунок', rot=-66, draw=True), 'край страницы без пятна': patch}
+def second():
+    """Сеть оставила кусок старой буквы: второй проход его убирает и не портит остальное."""
+    import helpers; im = noisy(); squit(im); calls = []; keep_ = helpers.plainfill
+    def lazy(a, m, pad=160):
+        calls.append(m.dtype); r = keep_(a, m)
+        if len(calls) == 1: q = m.copy(); q[:, :290] = q[:, 312:] = False; r[q] = YEL
+        return r
+    helpers.plainfill = lazy
+    try: clean, *_ = run(im, sfx=[snd()])
+    finally: helpers.plainfill = keep_
+    return ([] if len(calls) > 1 else ['второго прохода не было'])+([] if all(t == bool for t in calls) else ['маска не логическая'])+([] if yellow(clean).sum() < 30 else ['след остался'])
 
-def one(k):
-    try: return k, CASES[k]()
-    except Exception as e: return k, [f'{type(e).__name__}: {e}']
+def layers():
+    """Порядок списка - порядок слоёв."""
+    im = noisy(); squit(im); _, out, *_ = run(im, sfx=[snd(outline=[]), snd(text='Бах', color=(200, 20, 20), outline=[], top=[(230, 150), (380, 150)], bottom=[(230, 250), (380, 250)])]); red = (out[..., 0]-out[..., 1] > 120) & (out[..., 1] < 70); return [] if red.sum() > 2500 else [f'верхнего слоя видно {red.sum()} точек']
 
-if __name__ == '__main__':
-    from concurrent.futures import ProcessPoolExecutor
-    with ProcessPoolExecutor(min(4, os.cpu_count())) as ex: R = list(ex.map(one, sys.argv[1:] or CASES))
-    for k, bad in R: print(f"{'БРАК' if bad else 'ок  '} {k}"+(': '+'; '.join(bad) if bad else ''))
-    n = sum(bool(b) for _, b in R); print(f'брак: {n}'); sys.exit(n > 0)
+def edge():
+    """Слово уходит за край страницы: линия с отрицательным x, видна только его часть."""
+    im = noisy(); write(im, 'QUIT', (60, 210), 70, YEL, 700, R=230); clean, out, *_ = run(im, sfx=[snd(top=[(-150, 172), (190, 172)], bottom=[(-150, 250), (190, 250)], outline=[])]); y, x = np.where(yellow(out)); return ([] if len(x) and x.min() == 0 and x.max() < 200 else ['слово не у края'])+([] if yellow(clean).sum() < 30 else ['след оригинала'])
+
+def sign():
+    """Надпись на предмете: ровная строка по центру места."""
+    im = np.full((420, 600, 3), 200, np.uint8); write(im, 'OPEN NOW', (300, 210), 26, K, 500); clean, out, *_ = run(im, sfx=[dict(text='Открыто', sign=True, color='black', font='hand:500', top=[(210, 197), (390, 197)], bottom=[(210, 223), (390, 223)])]); y, x = np.where(out[60:360].max(2) < 90); return ([] if clean[60:360].min() > 170 else ['след оригинала'])+([] if len(x) and abs((x.min()+x.max())/2-300) < 12 and np.ptp(y) < 40 else ['строка не на месте'])
+
+def warn():
+    """Линии не там: скрипт сообщает, а не молчит."""
+    im = noisy(); squit(im); return [] if 'ЗВУК МИМО' in run(im, sfx=[snd(top=[(120, 320), (480, 320)], bottom=[(120, 390), (480, 390)])])[2] else ['нет предупреждения']
+
+def even():
+    """Ровный фон вокруг пятна - ровная заливка; рисунок хотя бы с одного края - всё пятно нейросети."""
+    a = np.full((300, 600, 3), 9, np.uint8); a[:, 400:] = np.random.default_rng(1).integers(0, 255, (300, 200, 1)); g = np.zeros((300, 600), bool); g[40:200, 40:300] = True; g[230:260, 40:500] = True
+    b, e = N.plain(a, g); return ([] if e[40:200, 40:300].all() and abs(b[40:200, 40:300].astype(int)-9).max() < 3 else ['ровный фон не узнан'])+(['рисунок принят за ровный фон'] if e[230:260].any() else [])
+
+def border():
+    """Звук перекрыл белое поле между кадрами: рамки и поле продолжаются прямо, штриховка рядом - нет."""
+    im = np.full((700, 700, 3), 150, np.uint8); rg = np.random.default_rng(2)
+    for x in range(0, 700, 9): cv2.line(im, (x, int(rg.integers(0, 80))), (x+30, 699), (60,)*3, 2, cv2.LINE_AA)
+    a, b = np.array([250, -20]), np.array([420, 720]); u = (b-a)/np.hypot(*(b-a)); k = np.array([-u[1], u[0]]); cv2.fillPoly(im, [np.int32([a+k*22, b+k*22, b-k*22, a-k*22])], W, cv2.LINE_AA)
+    for s in (-22, 22): cv2.line(im, tuple(np.int32(a+k*s)), tuple(np.int32(b+k*s)), K, 5, cv2.LINE_AA)
+    g = np.zeros((700, 700), bool); g[230:470, 180:500] = True; bad = im.copy(); bad[g] = 150; out = bad.copy(); N.straight(bad, out, g); p = lambda s, t: out[tuple((a+k*s+u*t).round().astype(int)[::-1])].astype(int); R = range(290, 480, 10)
+    r = ([] if all(p(0, t).min() > 235 for t in R) else ['поле не белое'])+([] if all(p(s, t).max() < 70 for t in R for s in (-22, 22)) else ['рамка прервана']); d = (out != bad).any(2); far = np.abs((np.stack(np.meshgrid(np.arange(700), np.arange(700)), -1)-a)@k) > 40; return r+([] if not (d & far).any() else ['продолжена штриховка'])
+
+def cases(): return {'между линиями': between, 'штриховка цела': hatch, 'бабл поверх звука': front, 'keep': keep, 'белое поле': paint, 'второй проход': second, 'слои': layers, 'за краем страницы': edge, 'надпись на предмете': sign, 'линии мимо': warn, 'ровный фон': even, 'рамка под звуком': border}
+
+if __name__ == '__main__': main(cases)

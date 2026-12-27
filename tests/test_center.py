@@ -5,7 +5,7 @@ import os, sys
 import numpy as np, cv2
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.environ.get('SCRIPTS') or os.path.join(os.path.dirname(os.path.abspath(__file__)), '../plugins/comic-typeset/skills/comic-typeset/scripts'))
-import bubble as U
+import balloon as U
 
 KINDS = ['целый', 'верх', 'низ', 'лево', 'право', 'угол', 'сосед сверху', 'сосед снизу', 'сосед сбоку', 'сосед и панель', 'в поле']
 

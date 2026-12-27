@@ -9,7 +9,7 @@ The translations were made by AI and not checked by native speakers. Every trans
 - Comic: [bitwam: Back in this world as myself](https://github.com/TheLemmaLlama/bitwam-Back-in-this-world-as-myself) by TheLemmaLlama.
 - Frames: `storyboards/0 - prologue/` → `ai_a.png`, `al_m.png`, `am_b.png`, `am_j.png`, `an_h.png`, `an_i.png`.
 - Licence: [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
-- Changes: English dialogue replaced with translations, image noise removed. The translated versions are also released under CC0 1.0.
+- Changes: English dialogue replaced with translations. The translated versions are also released under CC0 1.0.
 
 ## `pepper-carrot/` – CC BY 4.0
 
@@ -40,4 +40,8 @@ python examples/pepper-carrot/make.py
 python examples/pepper-carrot/make_ep06.py
 ```
 
-Add a language code to build only that language, for example `ja`. The results go to `examples/*/out/`. On its first run a Pepper&Carrot example downloads PyTorch and the LaMa model (the model alone is about 200 MB).
+```bash
+python examples/build_docs.py
+```
+
+The last command copies the results next to the originals and assembles the pictures in `docs/`, except `demo.gif` and `label.jpg`, which were made with an earlier version of the skill. In `hard.jpg` it updates only the right column. Add a language code to build only that language, for example `ja`. The results go to `examples/*/out/`. On its first run a Pepper&Carrot example downloads PyTorch and the LaMa model (the model alone is about 200 MB).

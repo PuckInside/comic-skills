@@ -5,7 +5,7 @@ import sys, re, hashlib
 import numpy as np, cv2
 from PIL import Image, ImageDraw
 from PIL.PngImagePlugin import PngInfo
-import typeset as T
+import core as T
 
 AI = {'ru': 'Перевод: ИИ Claude', 'uk': 'Переклад: ШІ Claude', 'be': 'Пераклад: ШІ Claude', 'bg': 'Превод: ИИ Claude', 'en': 'AI translation · Claude', 'es': 'Traducción: IA Claude', 'pt': 'Tradução: IA Claude', 'fr': 'Traduction : IA Claude', 'it': 'Traduzione: IA Claude', 'de': 'KI-Übersetzung · Claude', 'nl': 'AI-vertaling · Claude', 'pl': 'Tłumaczenie: AI Claude', 'cs': 'Překlad: AI Claude', 'tr': 'Yapay zekâ çevirisi · Claude', 'vi': 'Bản dịch AI · Claude', 'id': 'Terjemahan AI · Claude', 'ja': 'AI翻訳 · Claude', 'zh': 'AI翻译 · Claude', 'zh-hant': 'AI翻譯 · Claude', 'ko': 'AI 번역 · Claude', 'ar': 'ترجمة بالذكاء الاصطناعي · Claude', 'fa': 'ترجمه با هوش مصنوعی · Claude', 'he': 'תרגום AI · Claude', 'th': 'แปลโดย AI · Claude', 'hi': 'AI अनुवाद · Claude', 'el': 'Μετάφραση AI · Claude'}
 HUMAN = {'ru': 'Перевод: {} · тайпсет: ИИ Claude', 'uk': 'Переклад: {} · тайпсет: ШІ Claude', 'ja': '翻訳：{} · AI写植：Claude', 'zh': '翻译：{} · AI嵌字：Claude', 'zh-hant': '翻譯：{} · AI嵌字：Claude'}

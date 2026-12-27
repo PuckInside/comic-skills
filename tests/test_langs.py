@@ -16,10 +16,10 @@ def page():
     return im
 
 def check(key):
-    import page as P, typeset as T, bubble as U
-    lang = key.rstrip('|'); d = tempfile.mkdtemp(); f = f'{d}/p.png'; Image.fromarray(page()).save(f); bad = []; got = {}; fp = U.fit_page; U.fit_page = lambda *a, **k: got.setdefault('r', fp(*a, **k))
-    with contextlib.redirect_stdout(io.StringIO()) as log: _, im = P.run(f, out=f'{d}/o', text=[(TEXT[key], (380, 200))], noise=None, sheet=False, lang=lang, vertical=key != lang)
-    U.fit_page = fp; clean = np.array(Image.open(f'{d}/o_clean.png').convert('L')).astype(int); out = np.array(Image.open(f'{d}/o_{T.LANG}.png').convert('L')).astype(int); r = got['r'][0][0]; L = [U.plain(w) for w in r['lines']]
+    import page as P, core as T, layout as Y, lettering as X
+    lang = key.rstrip('|'); d = tempfile.mkdtemp(); f = f'{d}/p.png'; Image.fromarray(page()).save(f); bad = []; got = {}; fp = Y.page; Y.page = lambda *a, **k: got.setdefault('r', fp(*a, **k))
+    with contextlib.redirect_stdout(io.StringIO()) as log: P.run(f, out=f'{d}/o', text=[(TEXT[key], (380, 200))], lang=lang, vertical=key != lang)
+    Y.page = fp; clean = np.array(Image.open(f'{d}/o_clean.png').convert('L')).astype(int); out = np.array(Image.open(f'{d}/o_{T.LANG}.png').convert('L')).astype(int); r = got['r'][0][0]; L = [X.plain(w) for w in r['lines']]
     Y, X = np.mgrid[:520, :760]; oval = ((X-380)/247)**2+((Y-250)/162)**2 < 1; ink = (clean-out > 90) & oval; y, x = np.where(ink)
     if (clean[oval & (((X-380)/240)**2+((Y-250)/155)**2 < 1)] < 230).any(): bad.append('исходные буквы не стёрты')
     if 'нет «' in log.getvalue() and lang != 'el': bad.append(log.getvalue().split('шрифте', 1)[1].split('\n')[0])

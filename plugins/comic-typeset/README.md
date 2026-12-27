@@ -1,6 +1,8 @@
 # comic-typeset
 
-Cleans and letters comic, manga and webtoon pages in any language. Measures the size, weight, slant and colour of the original letters, erases the text, letters the translation and sets sound effects in a font that follows the original place, angle and outline (draws them in the artist's manner on request). Removes image noise with waifu2x first. Adds a small AI label to every finished page.
+Version 0.9, not yet 1.0: check every page by eye.
+
+Cleans and letters comic, manga and webtoon pages in any language. Measures the size, weight, slant and colour of the original letters, erases the text, letters the translation in lines that follow the shape of the balloon, and sets sound effects in a font along the original place, angle, bend and outline. Removes image noise with waifu2x if you ask. Adds a small AI label to every finished page.
 
 ```text
 /plugin install comic-typeset --marketplace PuckInside/milf-comic-skills

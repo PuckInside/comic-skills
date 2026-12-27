@@ -19,7 +19,7 @@ Claude reads the page and translates it. A script erases the original text<br>an
 | Skill | What it does |
 |---|---|
 | **comic-translator** | Translates between any languages Claude knows. Keeps character voices, slang, swearing, accents, jokes and sound effects. Ends with a glossary, so the next chat keeps the same names and style. |
-| **comic-typeset** | Erases the original text and letters the new one. Measures size, weight, slant and colour from the original. Replaces sound effects with a font that follows the original place, angle, size and outline; draws them in the artist’s manner if you ask. |
+| **comic-typeset** | Erases the original text and letters the new one. Measures size, weight, slant and colour from the original. Breaks lines to follow the shape of the balloon. Replaces sound effects with a font that follows the original place, angle, bend, size and outline. Version 0.9. |
 
 They work together or separately: take only the translation, or bring your own text.
 
@@ -96,9 +96,7 @@ Dialogue, shouts and a sound effect on one page: original on the left, translati
 
 ### Sound effects
 
-By default a sound is erased and lettered with a font: place, angle, height, slant, stroke width, colour and outline come from the original. This is quicker and uses fewer tokens.
-
-Ask to “draw the sounds like the original”, and Claude tries to repeat the artist’s manner. This takes longer, and on complex art it can come out worse than the font. The examples below were made this way. Brush letters are assembled from the artist’s own strokes; even marker letters are drawn with a line of the same width.
+A sound is erased and lettered with a font. Claude marks two lines on the original, one along the tops of the letters and one along the bottoms, and the new letters fill the space between them, so place, height, angle and bend are kept. Colour and outline are taken from the original. A quick preview shows what will be erased before the long work starts.
 
 ![Sound effects before and after](docs/sounds.jpg)
 
@@ -119,13 +117,13 @@ Attach a page and ask in plain words:
 | “Translate carefully” | draft, critique, final version |
 | “Typeset this, here is my translation: …” | your text, word for word |
 | “Clean this page” | page without text |
-| “Remove the noise” | image clean-up only, with waifu2x |
+| “Typeset this and remove the noise” | finished page, with the image cleaned by waifu2x |
 
 The typesetter returns three files (`xx` is the language code):
 
 - `_xx.png` – finished page;
 - `_clean.png` – page without text;
-- `_check.png` – every edited place next to the original, plus the whole page.
+- `_check.png` – the whole page next to the original, with doubtful balloons enlarged.
 
 ## AI label
 
@@ -173,7 +171,7 @@ pip install -r plugins/comic-typeset/skills/comic-typeset/requirements.txt
 
 | What | When it is downloaded |
 |---|---|
-| NumPy, SciPy, Pillow, OpenCV, fontTools, Brotli, ncnn, BudouX | once, from PyPI |
+| NumPy, SciPy, Pillow, OpenCV, fontTools, Brotli, ncnn, BudouX, Pyphen | once, from PyPI |
 | handwritten font for Latin and Cyrillic, waifu2x models | never, they ship with the skill |
 | fonts for other scripts and other styles | on first use, from npm (needs `npm`) |
 | rjieba, for Chinese word breaks | on the first Chinese page |
@@ -189,11 +187,11 @@ from page import run
 run('page.jpg', out='01', lang='es',
     text=[('EDWARD, ¡PEDISTE DIEZ MINUTOS!', (520, 650)),
           ('Querido diario...', (660, 480), dict(font='caveat:600'))],
-    sfx=[dict(text='¡TOC!', orig='PICK!',
-              area=(727, 372, 838, 441), color='white')])
+    sfx=[dict(text='¡TOC!', top=[(727, 380), (838, 372)],
+              bottom=[(727, 441), (838, 433)], color='white')])
 ```
 
-A line of dialogue needs any point inside its balloon. A sound needs a box around the letters and their colour. All parameters are described in [SKILL.md](plugins/comic-typeset/skills/comic-typeset/SKILL.md) (in Russian).
+A line of dialogue needs any point inside its balloon. A sound needs a line along the tops of the letters, a line along the bottoms, and their colour. All parameters are described in [SKILL.md](plugins/comic-typeset/skills/comic-typeset/SKILL.md) (in Russian).
 
 </details>
 
@@ -202,8 +200,7 @@ A line of dialogue needs any point inside its balloon. A sound needs a box aroun
 ```mermaid
 flowchart LR
     A[Page] --> B[Claude reads<br>and translates]
-    B --> C[waifu2x<br>removes noise]
-    C --> D[Lettering style<br>is measured]
+    B --> D[Lettering style<br>is measured]
     D --> E[Balloons and sounds<br>are cleaned]
     E --> F[New text<br>and sounds]
     F --> G[Comparison sheet]
@@ -217,10 +214,10 @@ The main rule is **match the original**. If the artist’s sound effect breaks t
 
 - Merged balloons with no line between them are split automatically if each has its own line of dialogue. For very irregular shapes, set the centre with `center` and the edges with `limit`.
 - In semi-transparent painted balloons, the original text may not be erased completely.
-- Small text in the artwork (boards, signs) is translated only if you ask.
+- Logos, prints on clothes and half-hidden words are left alone unless the scene depends on them.
 - On Japanese, Korean and Chinese originals, the letter size is not measured: Claude sets it from the height of the characters. All examples above start from English.
-- Drawing sounds in the artist’s manner is an extra on request and does not always work out.
-- Drawn sound styles exist for Latin and Cyrillic. Other scripts use a font with a similar brush.
+- Sounds are set in a font, not redrawn in the artist’s manner. On heavy hatching, small traces of the original can remain.
+- A long word in a narrow balloon may be hyphenated or make the letters on the page smaller. The script says which line is to blame.
 - Restored background is the network’s guess, not the artist’s drawing.
 - The translations in the examples were made by AI and not checked by native speakers.
 - Check the result by eye before publishing.
