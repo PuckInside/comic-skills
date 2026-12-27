@@ -643,11 +643,11 @@ def _zoomed(o, k):
     f = lambda v: tuple(f(q) for q in v) if isinstance(v, (tuple, list)) else v*k if isinstance(v, (int, float)) else v
     return {a: (f(b) if a in ('at', 'area', 'limit', 'center', 'cap', 'width', 'boxes', 'grow', 'erase', 'wipe', 'by') else [(c, w*k) for c, w in b] if a == 'outline' else b) for a, b in o.items()}
 
-def run(src, text=(), sfx=(), out=None, sheet=True, noise=3, scale=None, lang=None, credit=None, label=True, why='', fix=(), draw=False, **page):
+def run(src, text=(), sfx=(), out=None, sheet=True, noise=3, scale=None, lang=None, credit=None, label=True, fix=(), draw=False, **page):
     """src - страница; text=[(реплика, точка в бабле[, {опции}])]; sfx=[dict(text, orig, at=точка | area=бокс/многоугольник, color)];
     noise - шумоподавление waifu2x 0..3 или None (не трогать); scale - 1 или 2, по умолчанию 2 только для мелких страниц;
     lang - язык перевода ('ru', 'en', 'pt-BR', 'zh-TW'...), по умолчанию определяется по буквам; credit - имя переводчика, если текст не от Claude;
-    label=False, why='причина' - без видимой плашки: только по прямой просьбе пользователя и с причиной из references/label.md. Без why плашка остаётся;
+    label - плашка об ИИ, стоит всегда. Пользователь просит её убрать - references/label.md;
     fix=[dict(area, do='keep'|'paint'|'inpaint'|'clone', why)] или функция f(P) - исключения: правка одного места после стирания, до букв, см. references/exceptions.md;
     draw=True - рисовать звуки в манере автора (только по просьбе пользователя); по умолчанию звук набирается шрифтом в месте оригинала;
     sfx: areas=[...] вместо area - одно слово в нескольких местах;
@@ -659,10 +659,10 @@ def run(src, text=(), sfx=(), out=None, sheet=True, noise=3, scale=None, lang=No
     P.sounds(list(sfx)); P.texts(list(text), **page) if text else None; P.fixes(fix); im = P.clean.copy(); P._set(im) if text else None; P._draw(im)
     for (a, b), c in T.MISSED.items():
         if b != 'playpen-sans': P.note(f"в шрифте {a} нет «{''.join(sorted(c))}»: "+(f'взято из {b}' if b else 'буквы заменены на ?, выбери другой font'))
-    off = label is False and len(str(why).strip()) >= 8
+    off = M_.released(label)
     if not off: M_.put(im, P.view, T.LANG, credit)
-    if off: P.note(f'плашка убрана по просьбе пользователя ({why}); запись об ИИ в данных файла осталась')
-    elif not label: P.note('плашка оставлена: для label=False нужна причина в why, см. references/label.md')
+    if off: P.note('без плашки; запись об ИИ в данных файла осталась')
+    elif label is not True: P.note('плашка остаётся, см. references/label.md')
     T.save(P.clean, f'{out}_clean.png', P.meta); T.save(im, f'{out}_{T.LANG}.png', M_.tag(P.meta, credit))
     lost = P.missed(sfx) if sfx else []
     if lost: P.note(f'НЕ ОБВЕДЕНО, похоже на звук ({len(lost)}): '+', '.join(str(tuple(int(round(q/k)) for q in b)) for b in lost[:12])+'. Красные рамки на общем виде: звук – добавить в sfx, рисунок – оставить')

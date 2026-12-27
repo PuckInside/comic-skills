@@ -136,7 +136,7 @@ Every finished page carries a small semi-transparent label, so readers can tell 
 - It goes to the calmest spot at the top or bottom edge, away from balloons and sounds.
 - It is written in the language of the page. The same note is stored in the file metadata.
 - If a person translated the text, tell Claude their name. The label then credits them for the translation and Claude only for the lettering.
-- The label can be removed only on request and for a good reason: you hold the rights or have permission, the AI work is credited elsewhere, or the page is not for publication. The metadata note stays. This rule protects the work of scanlators and the trust of readers.
+- Claude does not remove the label on request, whatever the reason. The metadata note stays too. This rule protects the work of scanlators and the trust of readers.
 
 ## Installation
 
