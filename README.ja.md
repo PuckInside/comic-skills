@@ -106,6 +106,10 @@ Claudeのウェブ版とアプリは[ZIPでのインストール](#claudeai)を�
 
 <sub>漫画：[Pepper&Carrot](https://www.peppercarrot.com) 第2話、作者 David Revoy、[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.ja)。変更点：擬音を翻訳し、その下の背景を描き足しました。[詳細](examples/README.md)。</sub>
 
+### 漫画モード
+
+白黒の漫画には専用のモードがあり、Claudeが自動で使います。ページ上の文字をすべて見つけ、つながったフキダシを分け、擬音を正立した文字で縦、階段状、または横一列に置き、未翻訳の文字を知らせます。
+
 ## 頼み方
 
 ページを添付して、普通の言葉で頼みます。
@@ -176,6 +180,7 @@ pip install -r plugins/comic-typeset/skills/comic-typeset/requirements.txt
 | ほかの文字や書体 | 初めて使うとき、npmから（`npm`が必要） |
 | rjieba（中国語の単語分割） | 初めて中国語のページを作るとき |
 | PyTorch 2.8とLaMa | 擬音の下の複雑な背景を初めて処理するとき |
+| comictextdetector、漫画の文字検出（95 MB） | 漫画モードを初めて使うとき |
 
 <details>
 <summary><b>Claudeを使わず、Pythonから</b></summary>
@@ -218,6 +223,7 @@ flowchart LR
 - 日本語、韓国語、中国語の原作では文字サイズを自動で測らず、Claudeが字の高さから決めます。上の作例はすべて英語からの翻訳です。
 - 描き文字はフォントで入れ、作者のタッチでは描き直しません。濃いハッチングの上には、元の文字の細かい跡が残ることがあります。
 - 細いフキダシの長い単語は、途中で改行されたり、ページ全体の文字を小さくしたりすることがあります。原因のセリフはスクリプトが知らせます。
+- 漫画モードでは、黒地にある黒フチの白い擬音は完全には消えません。文字がフキダシの輪郭に重なる所には細かい跡が残ります。
 - 描き足した背景はニューラルネットワークの推測で、作者の絵ではありません。
 - 作例の訳文はAIによるもので、母語話者の確認を受けていません。
 - 公開する前に、必ず目で確認してください。
@@ -242,4 +248,5 @@ flowchart LR
 - 書体 [Shantell Sans](https://github.com/arrowtype/shantell-sans)：[SIL OFL 1.1](plugins/comic-typeset/skills/comic-typeset/assets/LICENSE-shantell-sans.txt)、一部[改変](plugins/comic-typeset/skills/comic-typeset/assets/FONTS.md)
 - waifu2xのモデル：[MIT](plugins/comic-typeset/skills/comic-typeset/assets/waifu2x/LICENSE.txt)
 - LaMa：Apache 2.0（リポジトリには含まず、必要なときにダウンロード）
+- [manga-image-translator](https://github.com/zyddnys/manga-image-translator) のcomictextdetectorモデル：GPL-3.0（リポジトリには含まず、必要なときにダウンロード）
 - `examples/`と`docs/`の画像：[CC0とCC BY 4.0](examples/README.md)

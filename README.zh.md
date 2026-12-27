@@ -106,6 +106,10 @@ Claude 网页版和应用请看[压缩包安装](#claudeai)。
 
 <sub>漫画：[Pepper&Carrot](https://www.peppercarrot.com) 第 2 话，作者 David Revoy，[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.zh-hans)。改动：翻译了拟声词，补画了其下的背景。[详情](examples/README.md)。</sub>
 
+### 日式漫画
+
+黑白漫画有专门的模式，由 Claude 自动启用。它会找出页面上的所有文字，分开相连的气泡，拟声词用正立的字母排成竖列、阶梯或一行，并提示哪些文字还没有翻译。
+
 ## 怎么对 Claude 说
 
 附上页面，用平常的话提出要求：
@@ -176,6 +180,7 @@ pip install -r plugins/comic-typeset/skills/comic-typeset/requirements.txt
 | 其他文字和风格的字体 | 首次使用时，来自 npm（需要 `npm`） |
 | rjieba，用于中文分词 | 首次处理中文页面时 |
 | PyTorch 2.8 和 LaMa | 首次遇到拟声词下的复杂背景时 |
+| comictextdetector，漫画文字检测（95 MB） | 首次使用漫画模式时 |
 
 <details>
 <summary><b>不用 Claude，直接用 Python</b></summary>
@@ -218,6 +223,7 @@ flowchart LR
 - 日语、韩语和中文原作的字号不会自动测量，由 Claude 按字高设定。以上示例都译自英语。
 - 拟声词用字体嵌入，不会按作者的笔触重画。在密集的排线上，可能残留原文的细小痕迹。
 - 窄气泡中的长单词可能会断词换行，或使整页字号变小。脚本会指出是哪一句造成的。
+- 漫画模式下，黑底上带黑边的白色拟声词擦不干净；文字压住气泡轮廓的地方会残留细小痕迹。
 - 补画的背景是神经网络的推测，不是作者的原画。
 - 示例中的译文由 AI 完成，未经母语者校对。
 - 发布前请自行检查结果。
@@ -242,4 +248,5 @@ flowchart LR
 - [Shantell Sans](https://github.com/arrowtype/shantell-sans) 字体：[SIL OFL 1.1](plugins/comic-typeset/skills/comic-typeset/assets/LICENSE-shantell-sans.txt)，部分[有修改](plugins/comic-typeset/skills/comic-typeset/assets/FONTS.md)；
 - waifu2x 模型：[MIT](plugins/comic-typeset/skills/comic-typeset/assets/waifu2x/LICENSE.txt)；
 - LaMa：Apache 2.0，不在仓库中，需要时下载；
+- 来自 [manga-image-translator](https://github.com/zyddnys/manga-image-translator) 项目的 comictextdetector 模型：GPL-3.0，不在仓库中，需要时下载；
 - `examples/` 和 `docs/` 中的图片：[CC0 和 CC BY 4.0](examples/README.md)。

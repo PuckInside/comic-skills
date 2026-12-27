@@ -106,6 +106,10 @@ When a sound sits on the artwork, the background under it has to be restored. Th
 
 <sub>Comic: [Pepper&Carrot](https://www.peppercarrot.com), episode 2, by David Revoy, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changes: sounds translated, background under them redrawn. [Details](examples/README.md).</sub>
 
+### Manga
+
+Black-and-white manga has its own mode, which Claude turns on by itself. It finds every piece of lettering on the page, splits joined balloons, sets sounds in upright letters – stacked, stepped or in a line – and reports anything left untranslated.
+
 ## What to ask
 
 Attach a page and ask in plain words:
@@ -176,6 +180,7 @@ pip install -r plugins/comic-typeset/skills/comic-typeset/requirements.txt
 | fonts for other scripts and other styles | on first use, from npm (needs `npm`) |
 | rjieba, for Chinese word breaks | on the first Chinese page |
 | PyTorch 2.8 and LaMa | on the first complex background under a sound |
+| comictextdetector, text search for manga (95 MB) | on the first page in manga mode |
 
 <details>
 <summary><b>Without Claude, from Python</b></summary>
@@ -218,6 +223,7 @@ The main rule is **match the original**. If the artist’s sound effect breaks t
 - On Japanese, Korean and Chinese originals, the letter size is not measured: Claude sets it from the height of the characters. All examples above start from English.
 - Sounds are set in a font, not redrawn in the artist’s manner. On heavy hatching, small traces of the original can remain.
 - A long word in a narrow balloon may be hyphenated or make the letters on the page smaller. The script says which line is to blame.
+- In manga mode a white sound with a black outline on black is not fully erased, and small traces of letters remain where balloon outlines cross text.
 - Restored background is the network’s guess, not the artist’s drawing.
 - The translations in the examples were made by AI and not checked by native speakers.
 - Check the result by eye before publishing.
@@ -242,4 +248,5 @@ The code and skill texts are under [MIT](LICENSE). Everything else has its own l
 - the [Shantell Sans](https://github.com/arrowtype/shantell-sans) font – [SIL OFL 1.1](plugins/comic-typeset/skills/comic-typeset/assets/LICENSE-shantell-sans.txt), partly [modified](plugins/comic-typeset/skills/comic-typeset/assets/FONTS.md);
 - waifu2x models – [MIT](plugins/comic-typeset/skills/comic-typeset/assets/waifu2x/LICENSE.txt);
 - LaMa – Apache 2.0, not included, downloaded when needed;
+- the comictextdetector model from [manga-image-translator](https://github.com/zyddnys/manga-image-translator) – GPL-3.0, not included, downloaded when needed;
 - images in `examples/` and `docs/` – [CC0 and CC BY 4.0](examples/README.md).
