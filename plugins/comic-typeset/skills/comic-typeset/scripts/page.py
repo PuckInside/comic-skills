@@ -2,7 +2,7 @@
 import os, re, time
 import numpy as np, cv2
 from PIL import Image, ImageDraw, ImageFont
-import core as T, lang as G, balloon as U, measure as M_, lettering as X, layout as Y, clean as C, sfx as S, mark
+import core as T, lang as G, balloon as U, measure as M_, lettering as X, layout as Y, clean as C, sfx as S, mark, enhance as E
 
 def say(*a): print(*a, flush=True)
 
@@ -22,19 +22,21 @@ def _style(R):
     tall = lambda m: max(m['cap'], m['xh']*cap/xh if m['n'] >= 6 else cap) if low and m['xh'] < 1.2*xh else m['cap']; ld = [m['lead'] for m in A if m['lead'] and m['rows'] > 1]; lead = float(np.clip(np.median(ld)/cap if ld else 9, *Y.LEAD)); base = [m for m in A if m['tilt'] < .12]; base = base if sum(m['n'] for m in base) > 14 else A
     med = lambda f: float(np.median([f(m) for m in base for _ in range(max(1, m['n']))])); return dict(A=A, low=low, cap=cap, xh=xh, lead=lead, tall=tall, thin=med(lambda m: m['stroke']/tall(m)), wide=float(np.average([m['wide'] for m in base], weights=[m['n'] for m in base])), tilt=med(lambda m: m['tilt']))
 
-def _read(im, clean, items, common, log):
+def _read(im, clean, items, common, log, raw):
     """Найти баблы, снять стиль, стереть буквы."""
     R = []
     for it in items:
-        t, sd, o = (*it, {}) if len(it) == 2 else it; o = {**common, **o}; t = [t] if isinstance(t, str) else list(t); B = M_.balloon(im, sd, o.get('tol', 26), o.get('limit')); ink = B.ink; M = None; col = (12,)*3 if np.mean(B.bg) > 110 else (255,)*3
+        t, sd, o = (*it, {}) if len(it) == 2 else it; o = {**common, **o}; t = [t] if isinstance(t, str) else list(t); B = M_.balloon(im, sd, o.get('tol', 26), o.get('limit')); ink = B.ink; M = M0 = None; col = (12,)*3 if np.mean(B.bg) > 110 else (255,)*3
         if ink.any():
-            col = M_._color(im, ink, B.bg); hold = M_.strokes(im, B, col); ink = ink & ~hold; B.mask = B.mask & ~hold; M = M_.metrics(M_._only_letters(ink), M_._alpha(im, B.bg, col)); k = (cv2.dilate(ink.astype(np.uint8), np.ones((5, 5), np.uint8)) > 0) & (B.full | ink) & ~(cv2.dilate(hold.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0); flat = np.abs(im[B.mask & ~k].astype(int)-B.bg).max(1)
+            col = M_._color(im, ink, B.bg); hold = M_.strokes(im, B, col); ink = ink & ~hold; B.mask = B.mask & ~hold; M, M0 = [M_.metrics(M_._only_letters(ink), M_._alpha(a, B.bg, col)) for a in (im, raw)]; k = (cv2.dilate(ink.astype(np.uint8), np.ones((5, 5), np.uint8)) > 0) & (B.full | ink) & ~(cv2.dilate(hold.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0); flat = np.abs(im[B.mask & ~k].astype(int)-B.bg).max(1)
             if len(flat) and np.percentile(flat, 95) < 7: clean[k] = B.bg
             else: T.fill_smooth(clean, k)
         if not M or M['n'] < 3 and sum(c.isalpha() for c in t[0]) >= 8: log.append(f'ТОЧКА МИМО? «{t[0][:24]}» {sd}: букв оригинала тут почти нет, проверь координаты')
         for b in o.get('erase', ()): x0, y0, x1, y1 = map(int, b); clean[y0:y1, x0:x1] = B.bg
         if o.get('center'): B.center = tuple(o['center'])
-        R.append(dict(t=t, B=B, o=o, M=M, col=col, sd=sd))
+        R.append(dict(t=t, B=B, o=o, M=M, M0=M0, col=col, sd=sd))
+    if not _style(R)['low'] and all(r['M0'] for r in R) and _style([dict(M=r['M0']) for r in R])['low']:      # чистка чуть сгладила буквы, и строчные не узнались: стиль берём по нетронутой странице
+        for r in R: r['M'] = r['M0']
     for i, a in enumerate(R):                                                     # две точки попали в один бабл
         for b in R[:i]:
             if a['B'].ink.any() and (a['B'].ink & b['B'].ink).sum() > .5*a['B'].ink.sum(): log.append(f"  ! ОДИН БАБЛ у «{b['t'][0][:20]}» и «{a['t'][0][:20]}»: одна из точек мимо, проверь координаты")
@@ -155,13 +157,12 @@ def _sound(im, o, over, shift, log, n=0):
             i = 'rgb'.index(ch); M = np.float32([[1, 0, dx], [0, 1, dy]]); aa = cv2.warpAffine(A, M, (W, H))*(1-over); cc = cv2.warpAffine(col[..., i]*A, M, (W, H))*(1-over); r[..., i] = r[..., i]*(1-z)+z*(base[..., i]*(1-aa)+cc)
         im[:] = np.clip(r+.5, 0, 255).astype(np.uint8)
 
-def run(src, text=(), sfx=(), out=None, lang=None, sound=None, keep=(), wipe=(), paint=(), shift=(), noise=None, credit=None, label=True, dry=False, **common):
+def run(src, text=(), sfx=(), out=None, lang=None, sound=None, keep=(), wipe=(), paint=(), shift=(), scale=1, credit=None, label=True, dry=False, **common):
     """text=[(реплика или [варианты], точка в бабле[, {опции}])]; sfx=[dict(text, top, bottom, ...)] в порядке слоёв; sound - общие опции звуков;
     keep - рисунок того же цвета: не стирать и держать поверх букв; wipe=[dict(area, color)] - стереть ещё; paint=[(место, цвет)] - под буквами ровный цвет;
-    shift=[(место, (dx,dy), 'b')] - сдвиг краски у букв; dry - только показать разметку; common - общие опции реплик."""
-    t0 = time.time(); out = out or os.path.splitext(os.path.basename(src))[0]; T.LANG = G.code(lang) if lang else G.detect([t[0] if isinstance(t[0], str) else t[0][0] for t in text]+[o['text'] for o in sfx]); T.MISSED.clear(); im, meta = T.load(src); log = [f'язык {T.LANG}, страница {im.shape[1]}x{im.shape[0]}']
-    if noise is not None: import enhance; im = enhance.enhance(im, noise)
-    shape = im.shape[:2]; clean = im.copy(); Z = _sounds(im, sfx, sound or {}); R = _read(im, clean, text, common, log); hold = C.poly(shape, keep) if keep else np.zeros(shape, bool); bub = np.zeros(shape, bool)
+    shift=[(место, (dx,dy), 'b')] - сдвиг краски у букв; scale=2 - увеличить готовую страницу вдвое, координаты прежние; dry - только показать разметку; common - общие опции реплик."""
+    t0 = time.time(); E.check(scale); out = out or os.path.splitext(os.path.basename(src))[0]; T.LANG = G.code(lang) if lang else G.detect([t[0] if isinstance(t[0], str) else t[0][0] for t in text]+[o['text'] for o in sfx]); T.MISSED.clear(); im, meta, raw = E.load(src); log = [f'язык {T.LANG}, страница {im.shape[1]}x{im.shape[0]}', E.note(im.shape, scale)]
+    shape = im.shape[:2]; clean = im.copy(); Z = _sounds(im, sfx, sound or {}); R = _read(im, clean, text, common, log, raw); hold = C.poly(shape, keep) if keep else np.zeros(shape, bool); bub = np.zeros(shape, bool)
     for r in R: bub |= M_.front(im, r['B']) if Z or wipe else False
     cols0 = [o['color'] for o in Z]; bub |= _rim(im, R, bub, cols0) if Z or wipe else False; guard = hold | bub; items = [(o['zone'], [o['color']]+[C.colour(im, c) for c in o.get('also', ())], sum(w for _, w in o['outline']), [c for c, _ in o['outline']]) for o in Z]+[(C.poly(shape, [q['area']]), [C.colour(im, c) for c in ([q['color']] if not isinstance(q['color'], list) else q['color'])], q.get('grow', 1), []) for q in wipe]
     m = C.mask(im, items, guard) if items else np.zeros(shape, bool)
@@ -184,7 +185,7 @@ def run(src, text=(), sfx=(), out=None, lang=None, sound=None, keep=(), wipe=(),
     off = mark.released(label)
     if not off: mark.put(res, [b[:4] for b in boxes]+[(int(x.min()), int(y.min()), int(x.max()), int(y.max())) for x, y in [np.vstack([o['top'], o['bottom']]).T for o in Z]], T.LANG, credit)
     if label is not True: log.append('без плашки; запись об ИИ в данных файла осталась' if off else 'плашка остаётся, см. references/label.md')
-    log = list(dict.fromkeys(log)); T.save(clean, f'{out}_clean.png', meta); T.save(res, f'{out}_{T.LANG}.png', mark.tag(meta, credit)); _sheet(im, res, boxes, Z, f'{out}_check.png'); log.append(f'готово за {time.time()-t0:.0f} с: {out}_{T.LANG}.png, {out}_clean.png, {out}_check.png'); say('\n'.join(log)); return res
+    log = list(dict.fromkeys(log)); T.save(E.upscale(clean, scale), f'{out}_clean.png', meta); T.save(E.upscale(res, scale), f'{out}_{T.LANG}.png', mark.tag(meta, credit)); _sheet(im, res, boxes, Z, f'{out}_check.png'); log.append(f'готово за {time.time()-t0:.0f} с: {out}_{T.LANG}.png, {out}_clean.png, {out}_check.png'); say('\n'.join(log)); return res
 
 def _sheet(a, b, boxes, Z, path):
     """Слева оригинал, справа результат; ниже крупно - баблы с замечаниями."""

@@ -35,7 +35,7 @@ def front():
 def keep():
     """Рисунок цвета букв под keep не стёрт и лежит поверх нового звука."""
     im = noisy(); squit(im); cv2.circle(im, (300, 200), 30, (235, 200, 40), -1); cv2.circle(im, (300, 200), 8, (200, 0, 0), -1); ring = [(300+29*math.cos(t), 200+29*math.sin(t)) for t in np.linspace(0, 6.28, 24)]
-    clean, out, *_ = run(im, sfx=[snd()], keep=[ring]); z = np.zeros(im.shape[:2], np.uint8); cv2.circle(z, (300, 200), 25, 1, -1); d = max(np.abs(a-im.astype(int)).max(2)[z > 0].max() for a in (clean, out)); return [] if d < 12 else [f'рисунок изменён на {d}']
+    clean, out, *_ = run(im, sfx=[snd()], keep=[ring]); z = np.zeros(im.shape[:2], np.uint8); cv2.circle(z, (300, 200), 25, 1, -1); src = P.E.denoise(im).astype(int); d = max(np.abs(a-src).max(2)[z > 0].max() for a in (clean, out)); return [] if d < 12 else [f'рисунок изменён на {d}']
 
 def paint():
     """Под буквами белое поле: участок закрашен ровно, без следов."""

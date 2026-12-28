@@ -125,7 +125,7 @@ Attach a page and ask in plain words:
 | “Translate carefully” | draft, critique, final version |
 | “Typeset this, here is my translation: …” | your text, word for word |
 | “Clean this page” | page without text |
-| “Typeset this and remove the noise” | finished page, with the image cleaned by waifu2x |
+| “Typeset this and enlarge it” | finished page at twice the size (waifu2x) |
 
 The typesetter returns three files (`xx` is the language code):
 

@@ -3,7 +3,7 @@
 import hashlib, math, os, subprocess, tempfile, time
 import numpy as np, cv2
 from PIL import Image, ImageDraw, ImageFont
-import core as T, lang as G, balloon as U, lettering as X, layout as Y, clean as C, sfx as S, mark
+import core as T, lang as G, balloon as U, lettering as X, layout as Y, clean as C, sfx as S, mark, enhance as E
 
 SHA = '1a86ace74961413cbd650002e7bb4dcec4980ffa21b2f19b86933372071d718f'
 URL = 'https://github.com/zyddnys/manga-image-translator/releases/download/beta-0.3/comictextdetector.pt.onnx'
@@ -157,7 +157,7 @@ COL = [(230, 60, 60), (40, 130, 240), (30, 160, 80), (200, 90, 220), (240, 140, 
 NAME = dict(bubble='бабл', art='на рисунке')
 def scan(src, out=None):
     """Лист с номерами: каждая надпись своим цветом. Ничего не меняет."""
-    t0 = time.time(); im = T.load(src)[0]; D, _, _ = find(im); out = out or os.path.splitext(os.path.basename(src))[0]; z = max(1., min(2., 1900/max(im.shape[:2]))); v = im.copy()
+    t0 = time.time(); im = E.load(src)[0]; D, _, _ = find(im); out = out or os.path.splitext(os.path.basename(src))[0]; z = max(1., min(2., 1900/max(im.shape[:2]))); v = im.copy()
     for j, q in enumerate(D.values()):
         c = np.array(COL[j % len(COL)]); v[q.ink] = c
         if q.body is not None: e = q.body & ~(cv2.erode(np.pad(q.body, 1).astype(np.uint8), EL(3))[1:-1, 1:-1] > 0); v[e] = c; f = q.body & ~q.ink & ~e; v[f] = (v[f]*.85+c*.15).astype(np.uint8)
@@ -240,10 +240,10 @@ def _val(v):
     """'текст' | ['вар1', 'вар2'] | (текст, {опции}) -> (варианты, опции)"""
     t, o = v if isinstance(v, tuple) else (v, {}); return [t] if isinstance(t, str) else list(t), dict(o)
 
-def manga(src, text, out=None, lang=None, skip=(), extra=(), keep=(), cap=None, credit=None, label=True, caps=True, font=None, dry=False):
+def manga(src, text, out=None, lang=None, skip=(), extra=(), keep=(), cap=None, credit=None, label=True, caps=True, font=None, scale=1, dry=False):
     """text = {номер со scan или рамка (x0,y0,x1,y1) / многоугольник: перевод}. Рамкой задаётся надпись на рисунке: все буквы внутри стираются, перевод встаёт на их место.
-    skip - номера и рамки, которые не переводим; extra - рамки, где стереть ещё; keep - рисунок, который не трогать."""
-    t0 = time.time(); out = out or os.path.splitext(os.path.basename(src))[0]; V = {k: _val(v) for k, v in text.items()}; T.LANG = G.code(lang) if lang else G.detect([v[0][0] for v in V.values()]); T.MISSED.clear(); im, meta = T.load(src); D, m, k = find(im); shape = m.shape; H, W = shape; log = [f'язык {T.LANG}, страница {W}x{H}']; J = []
+    skip - номера и рамки, которые не переводим; extra - рамки, где стереть ещё; keep - рисунок, который не трогать; scale=2 - увеличить готовую страницу вдвое."""
+    t0 = time.time(); E.check(scale); out = out or os.path.splitext(os.path.basename(src))[0]; V = {k: _val(v) for k, v in text.items()}; T.LANG = G.code(lang) if lang else G.detect([v[0][0] for v in V.values()]); T.MISSED.clear(); im, meta, _ = E.load(src); D, m, k = find(im); shape = m.shape; H, W = shape; log = [f'язык {T.LANG}, страница {W}x{H}', E.note(shape, scale)]; J = []
     area = lambda a: C.poly(shape, [a]); done = np.zeros(shape, bool); g = cv2.cvtColor(im, cv2.COLOR_RGB2GRAY); front = C.poly(shape, keep) if keep else done.copy(); hold = front | _frames(g, k); bubs = np.zeros(shape, bool)
     for q in D.values():
         if q.kind == 'bubble' and q.id in V and V[q.id][1].get('kind', 'bubble') == 'bubble': bubs |= q.full
@@ -309,7 +309,7 @@ def manga(src, text, out=None, lang=None, skip=(), extra=(), keep=(), cap=None, 
     off = mark.released(label)
     if not off: mark.put(res, [b[:4] for b in boxes], T.LANG, credit)
     if label is not True: log.append('без плашки; запись об ИИ в данных файла осталась' if off else 'плашка остаётся, см. references/label.md')
-    T.save(clean, f'{out}_clean.png', meta); T.save(res, f'{out}_{T.LANG}.png', mark.tag(meta, credit)); f = min(1.3, 1500/H); z = lambda a: cv2.resize(a, None, fx=f, fy=f, interpolation=cv2.INTER_AREA if f < 1 else cv2.INTER_CUBIC); T.save(np.hstack([z(im), np.full((z(im).shape[0], 12, 3), 60, np.uint8), z(res)]), f'{out}_check.png'); log.append(f'готово за {time.time()-t0:.0f} с: {out}_{T.LANG}.png, {out}_clean.png, {out}_check.png'); say('\n'.join(log)); return res
+    T.save(E.upscale(clean, scale), f'{out}_clean.png', meta); T.save(E.upscale(res, scale), f'{out}_{T.LANG}.png', mark.tag(meta, credit)); f = min(1.3, 1500/H); z = lambda a: cv2.resize(a, None, fx=f, fy=f, interpolation=cv2.INTER_AREA if f < 1 else cv2.INTER_CUBIC); T.save(np.hstack([z(im), np.full((z(im).shape[0], 12, 3), 60, np.uint8), z(res)]), f'{out}_check.png'); log.append(f'готово за {time.time()-t0:.0f} с: {out}_{T.LANG}.png, {out}_clean.png, {out}_check.png'); say('\n'.join(log)); return res
 
 def _bubbles_text(im, L, D, cap, font, k, log):
     """Реплики: один размер на страницу, форма бабла, у каждой половины сросшегося бабла - свой текст."""
