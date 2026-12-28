@@ -221,6 +221,7 @@ The main rule is **match the original**. If the artist’s sound effect breaks t
 
 ## Limitations
 
+- Manga does not work very well yet.
 - Merged balloons with no line between them are split automatically if each has its own line of dialogue. For very irregular shapes, set the centre with `center` and the edges with `limit`.
 - In semi-transparent painted balloons, the original text may not be erased completely.
 - Logos, prints on clothes and half-hidden words are left alone unless the scene depends on them.
