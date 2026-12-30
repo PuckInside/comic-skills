@@ -2,7 +2,7 @@
 
 **English** · [Русский](README.ru.md) · [简体中文](README.zh.md) · [日本語](README.ja.md)
 
-# MILF: comic translation, cleaning and typesetting for Claude
+# Comic translation, cleaning and typesetting for Claude
 
 **Two Claude skills: send a page of a comic, manga or webtoon, get the same page back in another language.**
 
@@ -28,15 +28,15 @@ They work together or separately: take only the translation, or bring your own t
 In Claude Code, run one by one:
 
 ```text
-/plugin marketplace add PuckInside/milf-comic-skills
+/plugin marketplace add PuckInside/comic-skills
 ```
 
 ```text
-/plugin install comic-translator@milf
+/plugin install comic-translator@comic-skills
 ```
 
 ```text
-/plugin install comic-typeset@milf
+/plugin install comic-typeset@comic-skills
 ```
 
 Then attach a page and write: “Translate this into Spanish and typeset it”.
@@ -151,20 +151,20 @@ Every finished page carries a small semi-transparent label, so readers can tell 
 The commands are in [Quick start](#quick-start). To update, run in a terminal:
 
 ```bash
-claude plugin marketplace update milf
+claude plugin marketplace update comic-skills
 ```
 
 ```bash
-claude plugin update comic-typeset@milf
+claude plugin update comic-typeset@comic-skills
 ```
 
 ```bash
-claude plugin update comic-translator@milf
+claude plugin update comic-translator@comic-skills
 ```
 
 ### claude.ai
 
-1. Download [comic-translator.zip](https://github.com/PuckInside/milf-comic-skills/raw/main/dist/comic-translator.zip) and [comic-typeset.zip](https://github.com/PuckInside/milf-comic-skills/raw/main/dist/comic-typeset.zip).
+1. Download [comic-translator.zip](https://github.com/PuckInside/comic-skills/raw/main/dist/comic-translator.zip) and [comic-typeset.zip](https://github.com/PuckInside/comic-skills/raw/main/dist/comic-typeset.zip).
 2. Open **Customize → Skills → + → Create skill → Upload a skill** and upload each archive.
 
 Code execution must be on. The menu changes from time to time; the current path is in [Claude Help](https://support.claude.com/en/articles/12512180-use-skills-in-claude).

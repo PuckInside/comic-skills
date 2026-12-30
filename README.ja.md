@@ -2,7 +2,7 @@
 
 [English](README.md) · [Русский](README.ru.md) · [简体中文](README.zh.md) · **日本語**
 
-# MILF：Claude用 漫画の翻訳・文字消し・写植
+# Claude用 漫画の翻訳・文字消し・写植
 
 **Claude用スキル2つのセット。漫画やウェブトゥーンのページを送ると、同じページが別の言語になって返ってきます。**
 
@@ -28,15 +28,15 @@ Claudeがページを読んで翻訳し、スクリプトが元の文字を消�
 Claude Codeで順に実行します。
 
 ```text
-/plugin marketplace add PuckInside/milf-comic-skills
+/plugin marketplace add PuckInside/comic-skills
 ```
 
 ```text
-/plugin install comic-translator@milf
+/plugin install comic-translator@comic-skills
 ```
 
 ```text
-/plugin install comic-typeset@milf
+/plugin install comic-typeset@comic-skills
 ```
 
 ページを添付して「日本語に翻訳して写植して」と書きます。
@@ -151,20 +151,20 @@ Claudeのウェブ版とアプリは[ZIPでのインストール](#claudeai)を�
 コマンドは[クイックスタート](#クイックスタート)にあります。更新はターミナルで行います。
 
 ```bash
-claude plugin marketplace update milf
+claude plugin marketplace update comic-skills
 ```
 
 ```bash
-claude plugin update comic-typeset@milf
+claude plugin update comic-typeset@comic-skills
 ```
 
 ```bash
-claude plugin update comic-translator@milf
+claude plugin update comic-translator@comic-skills
 ```
 
 ### claude.ai
 
-1. [comic-translator.zip](https://github.com/PuckInside/milf-comic-skills/raw/main/dist/comic-translator.zip)と[comic-typeset.zip](https://github.com/PuckInside/milf-comic-skills/raw/main/dist/comic-typeset.zip)をダウンロードします。
+1. [comic-translator.zip](https://github.com/PuckInside/comic-skills/raw/main/dist/comic-translator.zip)と[comic-typeset.zip](https://github.com/PuckInside/comic-skills/raw/main/dist/comic-typeset.zip)をダウンロードします。
 2. **Customize → Skills → + → Create skill → Upload a skill**を開き、それぞれアップロードします。
 
 コード実行（Code execution）を有効にしておく必要があります。メニューは変わることがあるため、最新の手順は[Claudeのヘルプ](https://support.claude.com/en/articles/12512180-use-skills-in-claude)をご覧ください。

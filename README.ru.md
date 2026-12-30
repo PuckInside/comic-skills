@@ -2,7 +2,7 @@
 
 [English](README.md) · **Русский** · [简体中文](README.zh.md) · [日本語](README.ja.md)
 
-# MILF: перевод, клин и тайпсет комиксов для Claude
+# Перевод, клин и тайпсет комиксов для Claude
 
 **Два скилла для Claude: присылаешь страницу комикса, манги или вебтуна, получаешь её же на другом языке.**
 
@@ -28,15 +28,15 @@ Claude читает страницу и переводит. Скрипт сти�
 В Claude Code выполнить по очереди:
 
 ```text
-/plugin marketplace add PuckInside/milf-comic-skills
+/plugin marketplace add PuckInside/comic-skills
 ```
 
 ```text
-/plugin install comic-translator@milf
+/plugin install comic-translator@comic-skills
 ```
 
 ```text
-/plugin install comic-typeset@milf
+/plugin install comic-typeset@comic-skills
 ```
 
 Затем приложить страницу и написать: «Переведи на русский и сделай тайп».
@@ -151,20 +151,20 @@ Claude читает страницу и переводит. Скрипт сти�
 Команды – в разделе [Быстрый старт](#быстрый-старт). Обновить до новой версии – в терминале:
 
 ```bash
-claude plugin marketplace update milf
+claude plugin marketplace update comic-skills
 ```
 
 ```bash
-claude plugin update comic-typeset@milf
+claude plugin update comic-typeset@comic-skills
 ```
 
 ```bash
-claude plugin update comic-translator@milf
+claude plugin update comic-translator@comic-skills
 ```
 
 ### claude.ai
 
-1. Скачать [comic-translator.zip](https://github.com/PuckInside/milf-comic-skills/raw/main/dist/comic-translator.zip) и [comic-typeset.zip](https://github.com/PuckInside/milf-comic-skills/raw/main/dist/comic-typeset.zip).
+1. Скачать [comic-translator.zip](https://github.com/PuckInside/comic-skills/raw/main/dist/comic-translator.zip) и [comic-typeset.zip](https://github.com/PuckInside/comic-skills/raw/main/dist/comic-typeset.zip).
 2. Открыть **Customize → Skills → + → Create skill → Upload a skill** и загрузить каждый архив.
 
 Нужно включённое выполнение кода (Code execution). Меню иногда меняется, актуальный путь – в [справке Claude](https://support.claude.com/en/articles/12512180-use-skills-in-claude).

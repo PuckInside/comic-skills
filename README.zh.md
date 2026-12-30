@@ -2,7 +2,7 @@
 
 [English](README.md) · [Русский](README.ru.md) · **简体中文** · [日本語](README.ja.md)
 
-# MILF：Claude 漫画翻译、修图与嵌字
+# Claude 漫画翻译、修图与嵌字
 
 **两个 Claude 技能：发一页漫画或条漫，拿回同一页的另一种语言版本。**
 
@@ -28,15 +28,15 @@ Claude 阅读页面并翻译，脚本擦除原文，<br>再按原作的字体风
 在 Claude Code 中依次运行：
 
 ```text
-/plugin marketplace add PuckInside/milf-comic-skills
+/plugin marketplace add PuckInside/comic-skills
 ```
 
 ```text
-/plugin install comic-translator@milf
+/plugin install comic-translator@comic-skills
 ```
 
 ```text
-/plugin install comic-typeset@milf
+/plugin install comic-typeset@comic-skills
 ```
 
 然后附上页面并写：“翻译成中文并嵌字”。
@@ -151,20 +151,20 @@ Claude 网页版和应用请看[压缩包安装](#claudeai)。
 命令见[快速开始](#快速开始)。更新时在终端运行：
 
 ```bash
-claude plugin marketplace update milf
+claude plugin marketplace update comic-skills
 ```
 
 ```bash
-claude plugin update comic-typeset@milf
+claude plugin update comic-typeset@comic-skills
 ```
 
 ```bash
-claude plugin update comic-translator@milf
+claude plugin update comic-translator@comic-skills
 ```
 
 ### claude.ai
 
-1. 下载 [comic-translator.zip](https://github.com/PuckInside/milf-comic-skills/raw/main/dist/comic-translator.zip) 和 [comic-typeset.zip](https://github.com/PuckInside/milf-comic-skills/raw/main/dist/comic-typeset.zip)。
+1. 下载 [comic-translator.zip](https://github.com/PuckInside/comic-skills/raw/main/dist/comic-translator.zip) 和 [comic-typeset.zip](https://github.com/PuckInside/comic-skills/raw/main/dist/comic-typeset.zip)。
 2. 打开 **Customize → Skills → + → Create skill → Upload a skill**，分别上传两个压缩包。
 
 需要开启代码执行（Code execution）。菜单有时会变，最新路径见 [Claude 帮助中心](https://support.claude.com/en/articles/12512180-use-skills-in-claude)。
