@@ -19,7 +19,7 @@ Claude 阅读页面并翻译，脚本擦除原文，<br>再按原作的字体风
 | 技能 | 作用 |
 |---|---|
 | **comic-translator** | 在 Claude 掌握的任意语言之间翻译。保留角色语气、俚语、粗口、口音、笑话和拟声词。最后给出术语表，下次对话可沿用同样的人名和风格。 |
-| **comic-typeset** | 擦除原文并嵌入新文字。字号、粗细、倾斜和颜色都按原作测量。换行贴合气泡的形状。拟声词用字体嵌入，位置、角度、弯曲、大小和描边都依照原作。版本 0.9。 |
+| **comic-typeset** | 擦除原文并嵌入新文字。字号、粗细、倾斜和颜色都按原作测量。换行贴合气泡的形状。拟声词用字体嵌入，位置、角度、弯曲、大小和描边都依照原作。始终去除图片噪点（waifu2x）。版本 0.10。 |
 
 两者可以一起用，也可以单独用：只要译文，或者自带译文都行。
 
@@ -131,7 +131,7 @@ Claude 网页版和应用请看[压缩包安装](#claudeai)。
 
 - `_xx.png`：完成的页面；
 - `_clean.png`：无字页面；
-- `_check.png`：整页与原图的对照，有疑问的气泡会放大显示。
+- `_check.png`：整页与原图的对照；漫画模式以外，有疑问的气泡还会放大显示。
 
 ## AI 标记
 
@@ -165,7 +165,7 @@ claude plugin update comic-translator@comic-skills
 ### claude.ai
 
 1. 下载 [comic-translator.zip](https://github.com/PuckInside/comic-skills/raw/main/dist/comic-translator.zip) 和 [comic-typeset.zip](https://github.com/PuckInside/comic-skills/raw/main/dist/comic-typeset.zip)。
-2. 打开 **Customize → Skills → + → Create skill → Upload a skill**，分别上传两个压缩包。
+2. 打开 **Plugins → Add → Upload plugin**，分别上传两个压缩包。如果侧边栏仍显示 Customize，则打开 **Customize → Skills → + → Create skill → Upload a skill**。
 
 需要开启代码执行（Code execution）。菜单有时会变，最新路径见 [Claude 帮助中心](https://support.claude.com/en/articles/12512180-use-skills-in-claude)。
 
@@ -225,7 +225,7 @@ flowchart LR
 - 没有分界线的相连气泡，只要每个都有自己的台词，脚本就会自动分开。形状很不规则时，用 `center` 指定中心，用 `limit` 指定边界。
 - 半透明的手绘气泡中，原文可能擦不干净。
 - 标志、衣服上的印字和被遮住一半的文字，除非影响剧情，否则不作改动。
-- 日语、韩语和中文原作的字号不会自动测量，由 Claude 按字高设定。以上示例都译自英语。
+- 日语、韩语和中文原作的字号只在漫画模式下自动测量，其他情况由 Claude 按字高设定。以上示例都译自英语。
 - 拟声词用字体嵌入，不会按作者的笔触重画。在密集的排线上，可能残留原文的细小痕迹。
 - 窄气泡中的长单词可能会断词换行，或使整页字号变小。脚本会指出是哪一句造成的。
 - 漫画模式下，黑底上带黑边的白色拟声词擦不干净；文字压住气泡轮廓的地方会残留细小痕迹。

@@ -19,7 +19,7 @@ Claude reads the page and translates it. A script erases the original text<br>an
 | Skill | What it does |
 |---|---|
 | **comic-translator** | Translates between any languages Claude knows. Keeps character voices, slang, swearing, accents, jokes and sound effects. Ends with a glossary, so the next chat keeps the same names and style. |
-| **comic-typeset** | Erases the original text and letters the new one. Measures size, weight, slant and colour from the original. Breaks lines to follow the shape of the balloon. Replaces sound effects with a font that follows the original place, angle, bend, size and outline. Version 0.9. |
+| **comic-typeset** | Erases the original text and letters the new one. Measures size, weight, slant and colour from the original. Breaks lines to follow the shape of the balloon. Replaces sound effects with a font that follows the original place, angle, bend, size and outline. Always removes image noise (waifu2x). Version 0.10. |
 
 They work together or separately: take only the translation, or bring your own text.
 
@@ -131,7 +131,7 @@ The typesetter returns three files (`xx` is the language code):
 
 - `_xx.png` – finished page;
 - `_clean.png` – page without text;
-- `_check.png` – the whole page next to the original, with doubtful balloons enlarged.
+- `_check.png` – the whole page next to the original; outside manga mode, doubtful balloons are also enlarged.
 
 ## AI label
 
@@ -165,7 +165,7 @@ claude plugin update comic-translator@comic-skills
 ### claude.ai
 
 1. Download [comic-translator.zip](https://github.com/PuckInside/comic-skills/raw/main/dist/comic-translator.zip) and [comic-typeset.zip](https://github.com/PuckInside/comic-skills/raw/main/dist/comic-typeset.zip).
-2. Open **Customize → Skills → + → Create skill → Upload a skill** and upload each archive.
+2. Open **Plugins → Add → Upload plugin** and upload each archive. If the sidebar still shows Customize: **Customize → Skills → + → Create skill → Upload a skill**.
 
 Code execution must be on. The menu changes from time to time; the current path is in [Claude Help](https://support.claude.com/en/articles/12512180-use-skills-in-claude).
 
@@ -225,7 +225,7 @@ The main rule is **match the original**. If the artist’s sound effect breaks t
 - Merged balloons with no line between them are split automatically if each has its own line of dialogue. For very irregular shapes, set the centre with `center` and the edges with `limit`.
 - In semi-transparent painted balloons, the original text may not be erased completely.
 - Logos, prints on clothes and half-hidden words are left alone unless the scene depends on them.
-- On Japanese, Korean and Chinese originals, the letter size is not measured: Claude sets it from the height of the characters. All examples above start from English.
+- On Japanese, Korean and Chinese originals, the letter size is measured only in manga mode. Otherwise Claude sets it from the height of the characters. All examples above start from English.
 - Sounds are set in a font, not redrawn in the artist’s manner. On heavy hatching, small traces of the original can remain.
 - A long word in a narrow balloon may be hyphenated or make the letters on the page smaller. The script says which line is to blame.
 - In manga mode a white sound with a black outline on black is not fully erased, and small traces of letters remain where balloon outlines cross text.
