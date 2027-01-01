@@ -3,9 +3,9 @@
 from helpers import *
 import comic as M
 
-def scene(h=700, grey=False):
+def scene(h=700, grey=False, second='Funny\nones', cap=15):
     im = np.full((h, 1000, 3), (150,)*3 if grey else (120, 170, 210), np.uint8); cv2.rectangle(im, (20, 20), (980, h-20), K, 4)
-    for c, ab, t in (((260, 200), (170, 110), "I think we\nshould go\nhome now"), ((720, 430), (105, 75), 'Funny\nones')): oval(im, c, ab); write(im, t, c, 15, K)
+    for c, ab, t in (((260, 200), (170, 110), "I think we\nshould go\nhome now"), ((720, 430), (105, 75), second)): oval(im, c, ab); write(im, t, c, 15 if c[0] < 500 else cap, K)
     return im
 HUGE = 'Да какие же они всё-таки невероятно прикольные, ты хоть сама понимаешь, о чём сейчас говоришь и кому это рассказываешь?!'
 LONG, SHORT = 'Да какие же они всё-таки прикольные, ты хоть понимаешь, о чём говоришь?!', 'Прикольные они'
@@ -26,6 +26,17 @@ def redrawn(r, log, stop, files): return passed(r, log, stop, files)+([] if any(
 
 def full(r, log, stop, files): return passed(r, log, stop, files)+(['буквы уменьшены'] if 'КРАЙНЯЯ МЕРА' in log else [])
 
+def said(word, *no):
+    return lambda r, log, stop, files: passed(r, log, stop, files)+([] if word in log else [f'нет «{word}»: {log[-400:]}'])+[f'лишнее «{w}»' for w in no if w in log]
+def measure():
+    """Замер высоты строк по пикселям: должен замечать мелкие буквы и не путаться от курсива, ударений и тесных строк."""
+    bad = []
+    for t in ('Sorry, sniffle\nawful waffle', 'Прости, я знаю\nпричин плакать', 'SÍ, QUÉ BUENO\nESTÉS AQUÍ', 'ДА БЕЗ ПРОБЛЕМ\nПРИСАЖИВАЙСЯ'):
+        h = []
+        for cap in (14, 11.2): im = np.full((200, 500, 3), 255, np.uint8); write(im, t, (250, 100), cap, K, R=99); h.append(np.median(M._xh(im.min(2) < 165)))
+        bad += [] if .72 < h[1]/h[0] < .88 else [f'{t!r}: {h[1]/h[0]:.2f} вместо 0.80']
+    return bad
+
 def cases(): return {
     'обычная': lambda: passed(*go([SHORT])),
     'берёт вариант короче': lambda: passed(*go([[LONG, SHORT]])),
@@ -38,6 +49,12 @@ def cases(): return {
     'влез вариант короче - кегль не тронут': lambda: full(*go([[HUGE, LONG, SHORT], dict(shrink=True)])),
     'мельче только тесная': lambda: passed(*go([LONG, dict(shrink=True, redraw=True, refused=True)], yours=True)),
     'бабл больше и объяснительная': lambda: redrawn(*go([HUGE, dict(shrink=True, redraw=True, refused=True)], yours=True)),
+    'кегль один на всех': lambda: said('заметь', 'исключение')(*go([SHORT], scene(cap=24))),
+    'крик крупнее': lambda: said('причина: крик', 'размер не изменён', 'заметь')(*go([SHORT, dict(why='крик')], scene(cap=24))),
+    'слипшиеся буквы не крик': lambda: said('один на всю страницу', 'заметь')(*go([SHORT], scene(second='I know\nsniffle'))),
+    'общий кегль страниц, крик крупнее': lambda: said('исключение: «Прикольные они» 1', 'размер не изменён')(*go([SHORT, dict(why='крик')], scene(cap=24), cap=14)),
+    'своя высота без причины нельзя': lambda: stopped('кегль на странице один')(*go([SHORT, dict(cap=20)])),
+    'замер высоты': measure,
     'манга': lambda: stopped('чёрно-белая')(*go([SHORT], scene(grey=True))),
     'чёрно-белый комикс': lambda: passed(*go([SHORT], scene(grey=True), sure=True)),
     'вебтун': lambda: stopped('вебтуна')(*go([SHORT], scene(2600))),

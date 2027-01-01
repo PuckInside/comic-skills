@@ -5,7 +5,7 @@
     from comic import comic
     comic('01.jpg', out='01', lang='ru', text=[('Прикольные?!', (146,930)), (['Длинно', 'Коротко'], (388,735))])
 
-Размер букв как в оригинале, один на всю страницу. Реплике тесно - перенос по слогам и вариант короче: это нормальная работа.
+Размер букв как в оригинале, один на всю страницу; исключение - только с причиной (why='крик'). Реплике тесно - перенос по слогам и вариант короче: это нормальная работа.
 Мельче буквы (shrink) и больше бабл (redraw) - жульничество, только крайний случай: без перебора вариантов режим до них не пускает и каждый раз говорит о них вслух.
 Приёмка по готовым пикселям: не прошла - файл называется *_ЧЕРНОВИК.png, comic() возвращает ok=False.
 """
@@ -23,7 +23,8 @@ GROW = 1.35        # больше, чем во столько раз, бабл �
 SIZE_MIN = .93     # высота строчных букв относительно оригинала
 OFF_MAX = .5       # сдвиг блока от середины бабла
 TALL, GREY = 2.5, 14        # выше, чем во столько раз, - вебтун; бледнее - чёрно-белая страница
-SHOUT, QUIET = 1.3, 1.2     # реплика крупнее или мельче остальных во столько раз: так задумано, размер сохраняем
+LEAD_SAME = 1.12   # шаг строк отличается меньше - размер букв тот же
+SHOUT, QUIET = 1.3, 1.2     # во столько раз крупнее или мельче остальных - в оригинале это сделано нарочно
 
 # ---------- раскладка ----------
 def _letters(s): return sum(c.isalpha() for c in s)
@@ -88,19 +89,27 @@ def _fit(t, B, F, cap, lead):
     best['q'] *= .8                                                                             # шкала замечаний скилла
     return best
 
-def _own_size(R):
-    """Крик и шёпот: во сколько раз буквы реплики крупнее или мельче, чем у остальных. Должны сойтись оба признака - и низкие буквы, и высокие:
-    по одной средней высоте криком выглядят «they ARE» и «They're», а шёпотом - «tomorrow», где почти нет высоких букв."""
+def _seen_size(R):
+    """Во сколько раз буквы реплики в оригинале крупнее или мельче, чем у остальных; 1 - такие же. Должны сойтись низкие буквы и высокие: по одной средней высоте
+    криком выглядят «they ARE» и «They're», а шёпотом - «tomorrow», где почти нет высоких букв. Слипшиеся буквы («ffl») тоже выглядят высокими,
+    поэтому размер подтверждает ещё и шаг строк: на него слипание не влияет."""
     top = np.array([[np.percentile(r['M']['hs'], k) for k in (30, 90)] if r['M'] and r['M']['n'] > 2 else [np.nan]*2 for r in R]); ok = np.isfinite(top[:, 0])
     if not ok.any(): return [1.]*len(R)
-    k = top/np.median(top[ok], 0); return [float(min(a, b)) if min(a, b) >= SHOUT else float(max(a, b)) if max(a, b) <= 1/QUIET else 1. for a, b in k]
+    why = np.array([bool(r['o'].get('why')) for r in R]); base = lambda m: m & ~why if (m & ~why).any() else m                       # сравниваем с обычными репликами, крик в расчёт не идёт
+    k = top/np.median(top[base(ok)], 0); L = np.array([r['M']['lead'] if r['M'] and r['M']['rows'] > 1 and r['M']['lead'] else np.nan for r in R]); L = L/np.median(L[base(np.isfinite(L))]) if np.isfinite(L).sum() > 1 else L*np.nan
+    k = [(1., 1.) if abs(math.log(l)) < math.log(LEAD_SAME) else v for v, l in zip(k, np.where(np.isfinite(L), L, 9.))]                 # строки идут с обычным шагом - значит, и буквы обычные
+    return [float(min(a, b)) if min(a, b) >= (1.1 if w else SHOUT) else float(max(a, b)) if max(a, b) <= 1/(1.1 if w else QUIET) else 1. for (a, b), w in zip(k, why)]      # причина названа - верим и меньшей разнице
+
+def _own_size(R):
+    """Кегль один на всю страницу. Свой размер - только у реплики, где названа причина: why='крик'."""
+    return [k if r['o'].get('why') else 1. for r, k in zip(R, _seen_size(R))]
 
 def _page(items, cap, lead, low=None, fixed=(), own=None, last=(), how=None, V=None):
     """Замена layout.page: размер оригинала у всех. Берётся первый вариант текста, который влез. last - реплики, которым разрешено уменьшиться."""
     out = []; how = [] if how is None else how; V = [] if V is None else V
     for i, (vs, B, F, z) in enumerate(items):
         m = B.mask & ~B.wall; m = m if m.any() else B.mask; B.dt = T._dt(m); B.ch = X._chords(m, B.center)
-        c = cap*(z if i in fixed else F.k*(own[i] if own else 1.)); TT = [X_text(v, F) for v in vs]
+        c = cap*(z if i in fixed else F.k)*(own[i] if own else 1.); TT = [X_text(v, F) for v in vs]
         def at(k):
             r = []
             for j, t in enumerate(TT): f = _fit(t, B, F, c*k, (F.step or lead)*c*k); f.update(v=j, s=k); r.append(f)
@@ -119,8 +128,8 @@ X_text = Y.Text
 def _patched(seen):
     page, style, read = Y.page, P._style, P._read
     def keep(*a): R = read(*a); seen['R'] = R; seen['clean'] = a[1].copy(); return R
-    def note(R): g = style(R); seen['cap'] = g['cap']; return g
-    def lay(*a, **k): seen['how'], seen['V'] = [], []; q = _page(*a, **k, how=seen['how'], V=seen['V'], own=_own_size(seen['R']), last={i: r['o']['shrink'] for i, r in enumerate(seen['R']) if r['o'].get('shrink')}); seen['v'] = [(f['v'], f['s'], len(f['lines'])) for f in q[0]]; return q
+    def note(R): U = [r for r in R if not r.get('o', {}).get('why') and r['M']]; g = style(U or R); seen['cap'] = g['cap']; return g      # общий размер - по обычным репликам
+    def lay(*a, **k): seen['how'], seen['V'] = [], []; q = _page(*a, **k, how=seen['how'], V=seen['V'], own=[1. if i in seen['exact'] else k for i, k in enumerate(_own_size(seen['R']))], last={i: r['o']['shrink'] for i, r in enumerate(seen['R']) if r['o'].get('shrink')}); seen['v'] = [(f['v'], f['s'], len(f['lines'])) for f in q[0]]; return q
     Y.page, P._style, P._read = lay, note, keep
     try: yield
     finally: Y.page, P._style, P._read = page, style, read
@@ -178,9 +187,12 @@ def _ink(im, B, clean):
     return (np.abs(im.astype(int)-clean.astype(int)).max(2) > 90) & B.mask
 
 def _xh(k):
-    """Высоты букв; точки и запятые не считаются."""
-    k = cv2.resize(k.astype(np.float32), None, fx=4, fy=4, interpolation=cv2.INTER_LINEAR) > .5; _, _, s, _ = cv2.connectedComponentsWithStats(k.astype(np.uint8), connectivity=8)
-    h = np.array([v[3]/4 for v in s[1:] if v[4] > 100]); return h[h > .5*h.max()] if len(h) else h
+    """Высота строчных букв в каждой строке: полоса, где краски больше всего. По отдельным буквам мерить нельзя: в курсиве они слипаются."""
+    k = cv2.resize(k.astype(np.float32), None, fx=4, fy=4, interpolation=cv2.INTER_LINEAR) > .5; p = k.sum(1); e = np.flatnonzero(np.diff(np.r_[0, p > .15*np.percentile(p[p > 0], 85), 0])) if p.any() else []; out = []      # хвостики «р», «у», «й» не склеивают строки
+    for a, b in zip(e[::2], e[1::2]):
+        x = np.flatnonzero(k[a:b].any(0))
+        if b-a > 16 and np.ptp(x) > 2.5*(b-a): out.append((np.ptp(np.flatnonzero(p[a:b] > .45*np.percentile(p[a:b], 85)))+1)/4)     # короткая строка меряется неточно
+    return out
 
 def check(src, res, seen, font='', yours=False):
     """Меряет готовую страницу, а не то, что раскладчик думает о себе."""
@@ -195,11 +207,17 @@ def check(src, res, seen, font='', yours=False):
         if air < .85*need: bad.append('не влезает: '+('СПРОСИ пользователя, можно ли перефразировать, и предложи 2-3 варианта короче' if yours else 'перефразируй короче'))
         if off > OFF_MAX and not B.cut: bad.append('не по центру')
         t += f' [кегль {s:.0%}]' if s < 1 else ''; rows.append((t, air*s, off*s, bad, was*s))
-    size = float(np.percentile(Z, 30)/np.percentile(A, 30)) if A and Z else 1.; ok = size >= SIZE_MIN and not any(v[3] for v in rows)
+    size = float(np.median(Z)/np.median(A)) if A and Z else 1.; ok = size >= SIZE_MIN and not any(v[3] for v in rows)
     print(f'\nПРИЁМКА\n  шрифт {font} (строка «шрифт hand» выше - подбор скилла, он тут не используется)\n  размер букв {size:.0%} от оригинала'+('' if size >= SIZE_MIN else '  <- МЕЛКО'))
     for t, air, off, bad, was in rows: print(f"  {'!' if bad else '+'} {t[:34]:34} воздух {air*cap:4.1f} px (было {was*cap:4.1f}), сдвиг {off*cap:3.1f} px"+('  <- '+', '.join(bad) if bad else ''))
     for t, s in ((r['t'][v], s) for r, (v, s, _) in zip(seen['R'], seen['v'])):
         if s < 1: print(f'  КРАЙНЯЯ МЕРА: «{t}» мельче остальных, {s:.0%}. Скажи об этом пользователю и предложи вариант короче')
+    base = max(c*s for r, (_, c, _), (_, s, _) in zip(seen['R'], seen['how'], seen['v']) if not r['o'].get('why')) if any(not r['o'].get('why') for r in seen['R']) else cap; odd = 0
+    for r, (v, s, _), (_, c, _), k in zip(seen['R'], seen['v'], seen['how'], _seen_size(seen['R'])):
+        why = r['o'].get('why'); t = r['t'][v][:40]
+        if why: odd += 1; print(f'  исключение: «{t}» {c*s/base:.0%} от остальных, причина: {why}'+('' if abs(c*s/base-1) > .05 else ' - но в оригинале буквы обычные, размер не изменён'))
+        elif k != 1: print(f'  заметь: «{t}» в оригинале {k:.0%} от остальных, набрано как все. Это крик, шёпот или другая причина - добавь why=\'...\'')
+    print('  кегль: '+('один на всю страницу' if not odd else f'один на всю страницу, исключений: {odd}')+(', есть уменьшенные' if any(v[1] < 1 for v in seen['v']) else ''))
     print('  ИТОГ: '+('можно отдавать' if ok else 'ЧЕРНОВИК, не отдавать')); return ok, rows, size
 
 def _only_comic(src, text, sure):
@@ -213,6 +231,7 @@ def _only_comic(src, text, sure):
 def _last_resort(q, yours):
     """Не пускает к крайним мерам, пока не исчерпаны нормальные: переносы (делаются сами) и перефраз."""
     o = q[2] if len(q) > 2 else {}; n = 1 if isinstance(q[0], str) else len(q[0]); name = q[0] if isinstance(q[0], str) else q[0][0]
+    if o.get('cap') and not o.get('why'): raise SystemExit(f'«{name}»: кегль на странице один. Своя высота букв - только с причиной, например why=\'крик\'')
     if o.get('redraw') and not o.get('shrink'): raise SystemExit(f'«{name}»: переделывать бабл рано, сначала shrink=True')
     if not o.get('shrink'): return
     need = TRY_REDRAW if o.get('redraw') else TRY_SHRINK; what = 'переделывать бабл' if o.get('redraw') else 'уменьшать'
@@ -223,7 +242,7 @@ def _last_resort(q, yours):
 def comic(src, text, out=None, lang=None, font='comic-relief:400', wide=.95, yours=False, sure=False, **kw):
     """Те же параметры, что у page.run; yours=True - перевод дал пользователь; sure=True - чёрно-белая страница точно комикс, а не манга.
     -> dict(ok, file, rows, size, notes)"""
-    out = out or os.path.splitext(os.path.basename(src))[0]; seen = {}
+    out = out or os.path.splitext(os.path.basename(src))[0]; seen = dict(exact={i for i, q in enumerate(text) if len(q) > 2 and q[2].get('cap')})      # у этих высота букв задана точно
     if kw.get('scale', 1) != 1 or kw.get('dry'): raise SystemExit('В режиме комикса нет scale и dry: для них запусти page.run')
     _only_comic(src, text, sure)
     for q in text: _last_resort(q, yours)
