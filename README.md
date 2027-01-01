@@ -19,7 +19,7 @@ Claude reads the page and translates it. A script erases the original text<br>an
 | Skill | What it does |
 |---|---|
 | **comic-translator** | Translates between any languages Claude knows. Keeps character voices, slang, swearing, accents, jokes and sound effects. Ends with a glossary, so the next chat keeps the same names and style. |
-| **comic-typeset** | Erases the original text and letters the new one. Measures size, weight, slant and colour from the original. Breaks lines to follow the shape of the balloon. Replaces sound effects with a font that follows the original place, angle, bend, size and outline. Always removes image noise (waifu2x). Version 0.10. |
+| **comic-typeset** | Erases the original text and letters the new one. Measures size, weight, slant and colour from the original. Breaks lines to follow the shape of the balloon. Replaces sound effects with a font that follows the original place, angle, bend, size and outline. Always removes image noise (waifu2x). Version 0.11. |
 
 They work together or separately: take only the translation, or bring your own text.
 
