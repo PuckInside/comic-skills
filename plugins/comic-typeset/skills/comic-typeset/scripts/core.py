@@ -37,6 +37,9 @@ def _dir(n):
         if q.returncode: shutil.rmtree(d, True); raise RuntimeError(f'шрифт {n} не скачался: возьми hand или путь к .ttf')
     return d
 
+# Ошибка в самом файле шрифта: у жирного Comic Relief место под «ю» и «о» уже самих букв, и следующий знак ложится поверх; у остальных просвет заметно меньше, чем в обычном начертании.
+ADVANCE = {'comic-relief-cyrillic-700-normal.woff2': {'ю': 1853, 'о': 1328, 'в': 1053, 'р': 1115, 'ы': 1648, 'Г': 1172, 'Е': 1302, 'Ё': 1302, 'Э': 1355}}
+
 def _ttf(src):
     """woff2 -> ttf во временной папке. -> (путь, какие буквы есть)"""
     if src not in _fc:
@@ -46,8 +49,8 @@ def _ttf(src):
             import subprocess, sys, importlib; subprocess.run([sys.executable, '-m', 'pip', 'install', '-q', '--break-system-packages', 'brotli'], check=True, capture_output=True); importlib.invalidate_caches(); sys.modules.pop('fontTools.ttLib.woff2', None)
         o = src
         if src.endswith('.woff2'):                                                # распаковка иероглифов долгая - храним готовое
-            import hashlib; o = os.path.join(tempfile.gettempdir(), 'fontsource', '_ttf', hashlib.md5(f'{src}{os.path.getmtime(src)}'.encode()).hexdigest()+'.ttf')
-            if not os.path.exists(o): os.makedirs(os.path.dirname(o), exist_ok=True); t = TTFont(src, recalcBBoxes=False, recalcTimestamp=False); t.flavor = None; q = f'{o}.{os.getpid()}'; t.save(q); os.replace(q, o)
+            import hashlib; fix = ADVANCE.get(os.path.basename(src), {}); o = os.path.join(tempfile.gettempdir(), 'fontsource', '_ttf', hashlib.md5(f'{src}{os.path.getmtime(src)}{fix or str()}'.encode()).hexdigest()+'.ttf')
+            if not os.path.exists(o): os.makedirs(os.path.dirname(o), exist_ok=True); t = TTFont(src, recalcBBoxes=False, recalcTimestamp=False); t.flavor = None; t['hmtx'].metrics.update({t.getBestCmap()[ord(c)]: (w, t['hmtx'][t.getBestCmap()[ord(c)]][1]) for c, w in fix.items()}); q = f'{o}.{os.getpid()}'; t.save(q); os.replace(q, o)
         t = TTFont(o, fontNumber=0, lazy=True); _fc[src] = o, frozenset(t.getBestCmap() or {}); t.close()
     return _fc[src]
 

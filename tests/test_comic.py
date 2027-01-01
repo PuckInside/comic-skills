@@ -24,6 +24,16 @@ def draft(word):
 def stopped(word): return lambda r, log, stop, files: [] if word in stop else [f'не остановился: {stop}']
 def redrawn(r, log, stop, files): return passed(r, log, stop, files)+([] if any('объяснение' in f for f in files) and 'ПРЕДУПРЕДИ' in log else ['нет объяснительной'])
 
+def bold():
+    """В жирном Comic Relief ширина «ю» и «о» из файла меньше самих букв: следующий знак ложился поверх."""
+    bad = []
+    for w in (400, 700):
+        f = M.T._font(f'comic-relief:{w}', 1000)
+        for ch in 'абвгдеёжзийклмнопрстуфхцчшщъыьэюяАБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ':
+            g = f.pick(ch); over = g.getbbox(ch, anchor='ls')[2]-g.getlength(ch)
+            if over > 45: bad.append(f'{w}: «{ch}» шире своего места на {over/10:.0f}%')      # у «Т» перекладина свисает на 3.5% так и задумано
+    return bad
+
 def full(r, log, stop, files): return passed(r, log, stop, files)+(['буквы уменьшены'] if 'КРАЙНЯЯ МЕРА' in log else [])
 
 def said(word, *no):
@@ -55,6 +65,7 @@ def cases(): return {
     'общий кегль страниц, крик крупнее': lambda: said('исключение: «Прикольные они» 1', 'размер не изменён')(*go([SHORT, dict(why='крик')], scene(cap=24), cap=14)),
     'своя высота без причины нельзя': lambda: stopped('кегль на странице один')(*go([SHORT, dict(cap=20)])),
     'замер высоты': measure,
+    'жирные буквы не налезают': bold,
     'манга': lambda: stopped('чёрно-белая')(*go([SHORT], scene(grey=True))),
     'чёрно-белый комикс': lambda: passed(*go([SHORT], scene(grey=True), sure=True)),
     'вебтун': lambda: stopped('вебтуна')(*go([SHORT], scene(2600))),
